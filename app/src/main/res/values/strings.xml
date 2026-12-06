@@ -37,10 +37,6 @@
     </plurals>
     <string name="undo">Undo</string>
     <string name="carried_on">Sent. The next labels start at %1$s.</string>
-    <plurals name="preview_n">
-        <item quantity="one">Preview %d label</item>
-        <item quantity="other">Preview %d labels</item>
-    </plurals>
     <string name="problems_title">Can\'t draw everything: %1$s</string>
 
     <!-- Element dialogs -->
@@ -70,16 +66,7 @@
     <string name="numbering_carry_on">Carry on next time (start after the last number printed)</string>
     <string name="numbering_invalid">Use whole numbers: 1 to 9999 labels, a step of 1 or more and 1 to 12 digits.</string>
 
-    <!-- Preview -->
-    <string name="preview_title">Preview</string>
-    <string name="preview_design">Design</string>
-    <string name="preview_printed" tools:ignore="PluralsCandidate">As printed · %1$d dpi</string>
-    <string name="preview_image_description">The label as it will print</string>
-    <string name="previous_label">Previous label</string>
-    <string name="next_label">Next label</string>
-    <string name="arrow_prev">◀</string>
-    <string name="arrow_next">▶</string>
-    <string name="preview_info" tools:ignore="PluralsCandidate">Label %1$d of %2$d · %3$s</string>
+    <!-- Printing -->
     <plurals name="print_n">
         <item quantity="one">Print %d label with ZPL Label Print</item>
         <item quantity="other">Print %d labels with ZPL Label Print</item>
@@ -90,4 +77,22 @@
     <string name="printer_app_missing_title">ZPL Label Print isn\'t installed</string>
     <string name="printer_app_missing">Label Maker prints through the ZPL Label Print app. Install it from its releases page, or share the labels as a PDF instead.</string>
     <string name="get_printer_app">Get ZPL Label Print</string>
+    <string name="series_problems_title">Some labels can\'t be drawn in full</string>
+    <string name="series_problem_line" tools:ignore="PluralsCandidate">Label %1$d of %2$d: %3$s</string>
+    <plurals name="series_problems_more">
+        <item quantity="one">…and %d more.</item>
+        <item quantity="other">…and %d more.</item>
+    </plurals>
+    <string name="print_anyway">Print anyway</string>
+    <!-- Updates -->
+    <string name="update_check">Check for updates</string>
+    <string name="update_automatic">Check for updates daily</string>
+    <string name="update_checking">Checking GitHub for updates…</string>
+    <string name="update_none">You have the newest version (%1$s).</string>
+    <string name="update_failed">Couldn\'t check for updates: %1$s</string>
+    <string name="update_title">Version %1$s is available</string>
+    <string name="update_message">You have %1$s.</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Not now</string>
+    <string name="update_skip">Skip this version</string>
 </resources>

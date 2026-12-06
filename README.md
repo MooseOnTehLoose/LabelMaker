@@ -28,9 +28,15 @@ through ZPL Label Print:
   are laid out for its resolution (barcodes in whole dots), you're told if
   it has a different label size loaded, and printing goes to it. Without
   ZPL Label Print, choose 203, 300 or 600 dpi instead.
-- **Preview** of every label, as designed or as it will print (black and
-  white at the printer's resolution), then **Print** hands them to ZPL
-  Label Print, or **Share as PDF** to any app.
+- **Print** hands the labels to ZPL Label Print, which previews them
+  before printing, or **Share as PDF** sends them to any app. If some
+  labels of a series can't be drawn in full (a number too long for its
+  barcode, say), you're told which before printing.
+- **Updates**: once a day the app asks GitHub whether there's a newer
+  release and offers to download it (or skip that version). Nothing about
+  you or your phone is sent. Turn it off, or check now, from the menu.
+  On a pre-release you're offered newer pre-releases; on a stable release,
+  only stable ones.
 
 Planned next: scanning an existing barcode with the camera, saved
 templates, and more text options.

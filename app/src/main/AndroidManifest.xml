@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Only to look on GitHub for a newer release -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- To see ZPL Label Print's saved printers, and to send it labels -->
     <queries>
         <package android:name="io.github.mooseontehloose.zplprint" />
@@ -20,12 +23,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".PreviewActivity"
-            android:exported="false"
-            android:label="@string/preview_title"
-            android:parentActivityName=".MainActivity" />
 
         <!-- Lends finished label PDFs to ZPL Label Print (or a share target) -->
         <provider

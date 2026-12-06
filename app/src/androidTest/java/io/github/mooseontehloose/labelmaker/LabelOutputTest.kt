@@ -131,21 +131,17 @@ class LabelOutputTest {
     @Test
     fun aBarcodeThatCantFitIsReported() {
         val d = design(BarcodeType.CODE_128, "THIS IS FAR TOO LONG FOR A ONE INCH LABEL AT ALL", size = LabelSize(1000, 1000))
-        val (_, problems) = LabelOutput.bitmap(d, 0, printed = true)
-        assertEquals(1, problems.size)
+        assertEquals(listOf(0), LabelOutput.writePdf(d, pdf).map { it.index })
         val bad = design(BarcodeType.EAN_13, "not digits")
-        assertEquals(1, LabelOutput.bitmap(bad, 0, printed = true).second.size)
+        assertEquals(1, LabelOutput.writePdf(bad, pdf).size)
+        assertTrue(LabelOutput.writePdf(Design.sample(), pdf).isEmpty())
     }
 
     @Test
-    fun thePrintedPreviewIsPureBlackAndWhite() {
-        val d = Design.sample()
-        val (bitmap, problems) = LabelOutput.bitmap(d, 0, printed = true)
-        assertTrue(problems.isEmpty())
-        assertEquals(812 to 406, bitmap.width to bitmap.height)
-        val px = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(px, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        assertTrue(px.all { it == Color.BLACK || it == Color.WHITE })
-        assertEquals("A-0001", scan(bitmap, BarcodeType.CODE_128))
+    fun problemsSayWhichLabelOfASeries() {
+        // Label 1 is "ABC1", which fits a 1 in box; "ABC1000000000" and on are too long to.
+        val d = design(BarcodeType.CODE_128, "ABC{n}", size = LabelSize(1000, 1000), numbering = Numbering(start = 1, count = 3, step = 999_999_999))
+        val problems = LabelOutput.writePdf(d, pdf).map { it.index }
+        assertTrue(problems.isNotEmpty() && 0 !in problems)
     }
 }

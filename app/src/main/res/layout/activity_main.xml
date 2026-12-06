@@ -186,11 +186,24 @@
             android:text="@string/set_numbering" />
 
         <Button
-            android:id="@+id/preview"
+            android:id="@+id/print"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:minHeight="56dp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/share"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/share_pdf" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal" />
     </LinearLayout>
 </ScrollView>

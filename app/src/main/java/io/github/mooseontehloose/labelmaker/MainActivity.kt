@@ -2,8 +2,12 @@ package io.github.mooseontehloose.labelmaker
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -33,12 +37,18 @@ import io.github.mooseontehloose.labelmaker.model.Numbering
 import io.github.mooseontehloose.labelmaker.model.Printer
 import io.github.mooseontehloose.labelmaker.model.PrinterChoice
 import io.github.mooseontehloose.labelmaker.model.Template
+import io.github.mooseontehloose.labelmaker.render.LabelOutput
+import io.github.mooseontehloose.labelmaker.render.LabelProblem
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.Executors
 
 /** The label editor. */
 class MainActivity : Activity() {
     private lateinit var store: DesignStore
     private lateinit var labelView: LabelView
     private var design = Design()
+    private val worker = Executors.newSingleThreadExecutor()
     /** ZPL Label Print's saved printers, or null if it isn't installed. */
     private var printers: List<Printer>? = null
     private var choice: PrinterChoice = PrinterChoice.Manual(203)
@@ -46,10 +56,23 @@ class MainActivity : Activity() {
     /** True while controls are being set from the design, so their listeners don't save. */
     private var binding = false
 
+    private lateinit var updates: UpdateCheck
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        updates.addTo(menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean =
+        updates.onItem(item) || super.onOptionsItemSelected(item)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = DesignStore(this)
+        updates = UpdateCheck(this, "MooseOnTehLoose/LabelMaker")
+        // Opened from the launcher, not to print something: see if there's a newer release.
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) updates.checkIfDue()
         labelView = findViewById(R.id.label_view)
 
         labelView.onSelect = { id -> findViewById<View>(R.id.selection_row).visibility = if (id != null) View.VISIBLE else View.GONE }
@@ -69,19 +92,90 @@ class MainActivity : Activity() {
         button(R.id.add_date) { add(newText(Template.DATE)) }
         button(R.id.numbering) { editNumbering() }
         button(R.id.undo) { undoCarryOn() }
-        button(R.id.preview) { startActivity(Intent(this, PreviewActivity::class.java)) }
+        button(R.id.print) { makePdf { pdf, problems -> confirmProblems(problems) { print(pdf) } } }
+        button(R.id.share) { makePdf { pdf, _ -> startActivity(PrinterApp.shareIntent(pdf)) } }
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
-        // The preview may have moved the numbering on after printing, and the
-        // printers may have changed in ZPL Label Print.
+        // The printers may have changed in ZPL Label Print.
         design = store.load()
         loadPrinters()
         show(design)
         val undo = store.undoNumbering
         findViewById<View>(R.id.undo_row).visibility = if (undo != null) View.VISIBLE else View.GONE
         if (undo != null) findViewById<TextView>(R.id.undo_text).text = getString(R.string.carried_on, labelText(design, 0))
+    }
+
+    // ---- Printing ----
+
+    /** Writes every label to a PDF, then hands it and anything that couldn't be drawn to [then]. */
+    private fun makePdf(then: (Uri, List<LabelProblem>) -> Unit) {
+        val status = findViewById<TextView>(R.id.status)
+        val buttons = listOf(findViewById<Button>(R.id.print), findViewById<Button>(R.id.share))
+        val d = design
+        status.setText(R.string.making_pdf)
+        buttons.forEach { it.isEnabled = false }
+        worker.execute {
+            val result = runCatching {
+                val folder = LabelFileProvider.folder(this)
+                folder.listFiles()?.forEach { it.delete() } // only the latest is kept
+                val file = File(folder, "labels-${System.currentTimeMillis()}.pdf")
+                val problems = LabelOutput.writePdf(d, file, LocalDate.now())
+                LabelFileProvider.uriFor(file) to problems
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                buttons.forEach { it.isEnabled = true }
+                result.onSuccess { (pdf, problems) ->
+                    status.text = ""
+                    then(pdf, problems)
+                }.onFailure { status.text = getString(R.string.pdf_failed, it.message ?: it.toString()) }
+            }
+        }
+    }
+
+    /** Asks before printing labels that can't be drawn in full, such as a number too long for its barcode. */
+    private fun confirmProblems(problems: List<LabelProblem>, go: () -> Unit) {
+        if (problems.isEmpty()) return go()
+        val shown = 5
+        val count = design.labelCount
+        val lines = problems.take(shown).map { getString(R.string.series_problem_line, it.index + 1, count, it.problem.message) } +
+            if (problems.size > shown) listOf(resources.getQuantityString(R.plurals.series_problems_more, problems.size - shown, problems.size - shown)) else emptyList()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.series_problems_title)
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton(R.string.print_anyway) { _, _ -> go() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun print(pdf: Uri) {
+        try {
+            // Print on the printer the labels were laid out for, if one was chosen.
+            startActivity(PrinterApp.printIntent(pdf, design.size, (choice as? PrinterChoice.Saved)?.printer?.id))
+        } catch (e: ActivityNotFoundException) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.printer_app_missing_title)
+                .setMessage(R.string.printer_app_missing)
+                .setPositiveButton(R.string.get_printer_app) { _, _ ->
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PrinterApp.RELEASES)))
+                }
+                .setNeutralButton(R.string.share_pdf) { _, _ -> startActivity(PrinterApp.shareIntent(pdf)) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
+        // Handed over: the next run starts after these numbers, which can be undone.
+        if (design.usesNumber && design.numbering.carryOn) {
+            store.undoNumbering = design.numbering
+            store.save(design.copy(numbering = design.numbering.next()))
+        }
     }
 
     private fun selected(): Element? = design.elements.firstOrNull { it.id == labelView.selectedId }
@@ -127,8 +221,8 @@ class MainActivity : Activity() {
         } else {
             getString(R.string.numbering_unused)
         }
-        findViewById<Button>(R.id.preview).text =
-            resources.getQuantityString(R.plurals.preview_n, d.labelCount, d.labelCount)
+        findViewById<Button>(R.id.print).text =
+            resources.getQuantityString(R.plurals.print_n, d.labelCount, d.labelCount)
 
         // Problems show once the view has drawn the label.
         labelView.post {
