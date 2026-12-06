@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tag with a hole and barcode bars, on the 108dp adaptive-icon canvas -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M42,32h30a4,4 0 0 1 4,4v36a4,4 0 0 1 -4,4h-30l-12,-22z" />
+    <path android:fillColor="#1F4FD1" android:pathData="M40,54m-3,0a3,3 0 1 1 6,0a3,3 0 1 1 -6,0" />
+    <path android:fillColor="#1B1B1F" android:pathData="M50,42h2v24h-2zM54,42h4v24h-4zM60,42h1v24h-1zM63,42h3v24h-3zM68,42h2v24h-2z" />
+</vector>

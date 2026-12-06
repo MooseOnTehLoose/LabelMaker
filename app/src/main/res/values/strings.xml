@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Label Maker</string>
+    <string name="intro">Label Maker is in early development. It will design labels (text, barcodes, emoji and numbered series) and send them to ZPL Label Print to print.</string>
+    <string name="sample_caption">A Code 128 barcode drawn on the phone with ZXing: %1$s</string>
+</resources>
