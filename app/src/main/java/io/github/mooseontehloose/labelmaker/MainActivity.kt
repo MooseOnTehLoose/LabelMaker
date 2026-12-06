@@ -1,28 +1,446 @@
 package io.github.mooseontehloose.labelmaker
 
 import android.app.Activity
-import android.graphics.Bitmap
-import android.graphics.Color
+import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
-import android.widget.ImageView
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.GridView
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import io.github.mooseontehloose.labelmaker.barcode.BarcodeType
 import io.github.mooseontehloose.labelmaker.barcode.Barcodes
+import io.github.mooseontehloose.labelmaker.model.Align
+import io.github.mooseontehloose.labelmaker.model.Box
+import io.github.mooseontehloose.labelmaker.model.Design
+import io.github.mooseontehloose.labelmaker.model.Element
+import io.github.mooseontehloose.labelmaker.model.LabelSize
+import io.github.mooseontehloose.labelmaker.model.Numbering
+import io.github.mooseontehloose.labelmaker.model.Template
 
-/** A placeholder screen until the label editor exists. */
+/** The label editor. */
 class MainActivity : Activity() {
+    private lateinit var store: DesignStore
+    private lateinit var labelView: LabelView
+    private var design = Design()
+    /** True while controls are being set from the design, so their listeners don't save. */
+    private var binding = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        store = DesignStore(this)
+        labelView = findViewById(R.id.label_view)
 
-        val sample = "TL-00042"
-        val m = Barcodes.modules(BarcodeType.CODE_128, sample)
-        val pixels = IntArray(m.width) { x -> if (m.get(x, 0)) Color.BLACK else Color.WHITE }
-        val bitmap = Bitmap.createBitmap(pixels, m.width, 1, Bitmap.Config.ARGB_8888)
-        // Scaled up by the ImageView without smoothing, so bars stay sharp.
-        val image = findViewById<ImageView>(R.id.sample_barcode)
-        image.setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, bitmap).apply { isFilterBitmap = false })
-        image.scaleType = ImageView.ScaleType.FIT_XY
-        findViewById<TextView>(R.id.sample_caption).text = getString(R.string.sample_caption, sample)
+        labelView.onSelect = { id -> findViewById<View>(R.id.selection_row).visibility = if (id != null) View.VISIBLE else View.GONE }
+        labelView.onChange = { update(it) }
+        labelView.onEdit = { editElement(it) }
+
+        bindSizes()
+        button(R.id.edit_element) { selected()?.let { editElement(it) } }
+        button(R.id.delete_element) { selected()?.let { update(design.remove(it.id)) } }
+        button(R.id.add_text) { add(newText(getString(R.string.new_text)), edit = true) }
+        button(R.id.add_barcode) { add(newBarcode(BarcodeType.CODE_128), edit = true) }
+        button(R.id.add_qr) { add(newBarcode(BarcodeType.QR_CODE), edit = true) }
+        button(R.id.add_emoji) { pickEmoji { add(newText(it, square = true)) } }
+        button(R.id.add_number) { add(newText(Template.NUMBER, bold = true)) }
+        button(R.id.add_date) { add(newText(Template.DATE)) }
+        button(R.id.numbering) { editNumbering() }
+        button(R.id.undo) { undoCarryOn() }
+        button(R.id.preview) { startActivity(Intent(this, PreviewActivity::class.java)) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The preview may have moved the numbering on after printing.
+        show(store.load())
+        val undo = store.undoNumbering
+        findViewById<View>(R.id.undo_row).visibility = if (undo != null) View.VISIBLE else View.GONE
+        if (undo != null) findViewById<TextView>(R.id.undo_text).text = getString(R.string.carried_on, labelText(design, 0))
+    }
+
+    private fun selected(): Element? = design.elements.firstOrNull { it.id == labelView.selectedId }
+
+    /** Saves a change and shows it. */
+    private fun update(d: Design) {
+        store.save(d)
+        show(d)
+    }
+
+    private fun show(d: Design) {
+        design = d
+        labelView.design = d
+        binding = true
+        val sizes = findViewById<Spinner>(R.id.label_size)
+        val common = LabelSize.COMMON.indexOf(d.size)
+        @Suppress("UNCHECKED_CAST")
+        (sizes.adapter as ArrayAdapter<String>).apply {
+            setNotifyOnChange(false)
+            clear()
+            addAll(LabelSize.COMMON.map { it.label })
+            // A custom size is listed after the common ones, then "Custom size…".
+            if (common < 0) add(d.size.label)
+            add(getString(R.string.custom_size))
+            notifyDataSetChanged()
+        }
+        sizes.setSelection(if (common < 0) LabelSize.COMMON.size else common)
+        findViewById<Spinner>(R.id.dpi).setSelection(DPIS.indexOf(d.dpi).coerceAtLeast(0))
+        binding = false
+
+        val n = d.numbering
+        findViewById<TextView>(R.id.numbering_summary).text = if (d.usesNumber) {
+            resources.getQuantityString(R.plurals.numbering_summary, n.count, n.count, labelText(d, 0), labelText(d, n.count - 1))
+        } else {
+            getString(R.string.numbering_unused)
+        }
+        findViewById<Button>(R.id.preview).text =
+            resources.getQuantityString(R.plurals.preview_n, d.labelCount, d.labelCount)
+
+        // Problems show once the view has drawn the label.
+        labelView.post {
+            val problems = labelView.problems
+            findViewById<TextView>(R.id.problems).apply {
+                visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
+                text = getString(R.string.problems_title, problems.joinToString("; ") { it.message })
+            }
+        }
+    }
+
+    /** What the first numbered line says on label [index], for the summary. */
+    private fun labelText(d: Design, index: Int): String {
+        val numbered = d.elements.firstNotNullOfOrNull {
+            when (it) {
+                is Element.Text -> it.text.takeIf(Template::usesNumber)
+                is Element.Barcode -> it.data.takeIf(Template::usesNumber)
+            }
+        } ?: Template.NUMBER
+        return Template.fill(numbered.lineSequence().first { Template.usesNumber(it) }, d.numbering, index)
+    }
+
+    // ---- Label size and resolution ----
+
+    private fun bindSizes() {
+        val sizes = findViewById<Spinner>(R.id.label_size)
+        sizes.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, mutableListOf<String>())
+        sizes.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (binding) return
+                when {
+                    position < LabelSize.COMMON.size -> resize(LabelSize.COMMON[position])
+                    position == sizes.adapter.count - 1 -> customSize()
+                }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        val dpi = findViewById<Spinner>(R.id.dpi)
+        dpi.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, DPIS.map { getString(R.string.dpi_item, it) })
+        dpi.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!binding && DPIS[position] != design.dpi) update(design.copy(dpi = DPIS[position]))
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+    }
+
+    /** Changes the label size, scaling everything on it to match. */
+    private fun resize(size: LabelSize) {
+        if (size == design.size) return
+        val sx = size.widthMils.toDouble() / design.size.widthMils
+        val sy = size.heightMils.toDouble() / design.size.heightMils
+        val elements = design.elements.map { e ->
+            val b = e.box
+            e.moved(Box((b.x * sx).toInt(), (b.y * sy).toInt(), (b.w * sx).toInt().coerceAtLeast(LabelView.MIN_SIZE), (b.h * sy).toInt().coerceAtLeast(LabelView.MIN_SIZE)))
+        }
+        update(design.copy(size = size, elements = elements))
+    }
+
+    private fun customSize() {
+        val width = numberField(LabelSize.inches(design.size.widthMils), decimal = true)
+        val height = numberField(LabelSize.inches(design.size.heightMils), decimal = true)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.custom_size_title)
+            .setView(form(R.string.custom_width to width, R.string.custom_height to height))
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { show(design) }
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val w = LabelSize.parseInches(width.text.toString())
+            val h = LabelSize.parseInches(height.text.toString())
+            if (w == null || h == null || w !in LabelSize.WIDTH_MILS || h !in LabelSize.HEIGHT_MILS) {
+                width.error = getString(R.string.custom_size_invalid)
+                return@setOnClickListener
+            }
+            resize(LabelSize(w, h))
+            dialog.dismiss()
+        }
+    }
+
+    // ---- Adding things ----
+
+    /** A new element's box: centered, a fraction of the label. */
+    private fun centered(wFrac: Double, hFrac: Double, square: Boolean = false): Box {
+        val size = design.size
+        var w = (size.widthMils * wFrac).toInt()
+        var h = (size.heightMils * hFrac).toInt()
+        if (square) {
+            w = minOf(w, h); h = w
+        }
+        return Box((size.widthMils - w) / 2, (size.heightMils - h) / 2, w, h)
+    }
+
+    private fun newText(text: String, bold: Boolean = false, square: Boolean = false) =
+        Element.Text(box = if (square) centered(0.4, 0.4, square = true) else centered(0.6, 0.25), text = text, bold = bold)
+
+    private fun newBarcode(type: BarcodeType) = Element.Barcode(
+        box = if (type.isLinear) centered(0.8, 0.5) else centered(0.6, 0.7, square = true),
+        type = type,
+        data = if (design.usesNumber || type.isLinear) Template.NUMBER else "https://",
+    )
+
+    private fun add(e: Element, edit: Boolean = false) {
+        update(design.copy(elements = design.elements + e))
+        labelView.selectedId = e.id
+        if (edit) editElement(e)
+    }
+
+    // ---- Editing things ----
+
+    private fun editElement(e: Element) = when (e) {
+        is Element.Text -> editText(e)
+        is Element.Barcode -> editBarcode(e)
+    }
+
+    private fun editText(e: Element.Text) {
+        val text = EditText(this).apply {
+            setText(e.text)
+            hint = getString(R.string.text_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 2
+        }
+        val bold = CheckBox(this).apply { setText(R.string.bold); isChecked = e.bold }
+        val aligns = listOf(Align.LEFT to R.string.align_left, Align.CENTER to R.string.align_center, Align.RIGHT to R.string.align_right)
+        val align = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            aligns.forEachIndexed { i, (a, label) ->
+                addView(RadioButton(context).apply { id = ALIGN_ID + i; setText(label); isChecked = a == e.align })
+            }
+        }
+        val inserts = row(
+            insertButton(R.string.insert_number, text, Template.NUMBER),
+            insertButton(R.string.insert_date, text, Template.DATE),
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.edit_text_title)
+            .setView(column(text, inserts, bold, align))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val a = aligns.getOrNull(align.checkedRadioButtonId - ALIGN_ID)?.first ?: e.align
+                update(design.replace(e.copy(text = text.text.toString(), bold = bold.isChecked, align = a)))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun editBarcode(e: Element.Barcode) {
+        val types = BarcodeType.entries
+        val type = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, types)
+            setSelection(types.indexOf(e.type))
+        }
+        val hint = TextView(this)
+        val data = EditText(this).apply {
+            setText(e.data)
+            this.hint = getString(R.string.barcode_data_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val check = TextView(this)
+        val showText = CheckBox(this).apply { setText(R.string.show_text); isChecked = e.showText }
+
+        fun validate() {
+            val t = types[type.selectedItemPosition]
+            hint.text = t.hint
+            showText.visibility = if (t.isLinear) View.VISIBLE else View.GONE
+            val value = Template.fill(data.text.toString(), design.numbering, 0)
+            val ok = runCatching { Barcodes.modules(t, value) }.isSuccess
+            check.text = if (ok) getString(R.string.barcode_ok, value) else getString(R.string.barcode_bad, t.label, value)
+            check.setTextColor(if (ok) hint.currentTextColor else ERROR_COLOR)
+        }
+        type.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = validate()
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        data.addTextChangedListener(watcher { validate() })
+        validate()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.edit_barcode_title)
+            .setView(column(type, hint, data, insertButton(R.string.insert_number, data, Template.NUMBER), check, showText))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                update(design.replace(e.copy(type = types[type.selectedItemPosition], data = data.text.toString(), showText = showText.isChecked)))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickEmoji(onPick: (String) -> Unit) {
+        val grid = GridView(this).apply {
+            numColumns = 6
+            adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, EMOJI) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getView(position, convertView, parent) as TextView).apply {
+                        textSize = 28f
+                        gravity = Gravity.CENTER
+                        minHeight = (52 * resources.displayMetrics.density).toInt()
+                    }
+            }
+        }
+        val note = TextView(this).apply { setText(R.string.emoji_note) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.pick_emoji)
+            .setView(column(note, grid))
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        grid.setOnItemClickListener { _, _, position, _ ->
+            dialog.dismiss()
+            onPick(EMOJI[position])
+        }
+    }
+
+    // ---- Numbering ----
+
+    private fun editNumbering() {
+        val n = design.numbering
+        val start = numberField(n.start.toString(), signed = true)
+        val count = numberField(n.count.toString())
+        val step = numberField(n.step.toString())
+        val digits = numberField(n.digits.toString())
+        val down = CheckBox(this).apply { setText(R.string.numbering_down); isChecked = n.down }
+        val carryOn = CheckBox(this).apply { setText(R.string.numbering_carry_on); isChecked = n.carryOn }
+        val summary = TextView(this).apply { textSize = 16f }
+
+        fun read(): Numbering? = runCatching {
+            Numbering(
+                start = start.text.toString().toLong(),
+                count = count.text.toString().toInt().also { require(it <= Numbering.MAX_COUNT) },
+                step = step.text.toString().toLong(),
+                digits = digits.text.toString().toInt(),
+                down = down.isChecked,
+                carryOn = carryOn.isChecked,
+            )
+        }.getOrNull()
+
+        fun refresh() {
+            val r = read()
+            summary.text = if (r == null) {
+                getString(R.string.numbering_invalid)
+            } else {
+                val d = design.copy(numbering = r)
+                resources.getQuantityString(R.plurals.numbering_summary, r.count, r.count, labelText(d, 0), labelText(d, r.count - 1))
+            }
+        }
+        listOf(start, count, step, digits).forEach { it.addTextChangedListener(watcher { refresh() }) }
+        down.setOnCheckedChangeListener { _, _ -> refresh() }
+        refresh()
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(form(
+                R.string.numbering_start to start, R.string.numbering_count to count,
+                R.string.numbering_step to step, R.string.numbering_digits to digits,
+            ))
+            addView(column(down, carryOn, summary))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.numbering_title)
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val r = read() ?: return@setOnClickListener
+            store.undoNumbering = null
+            findViewById<View>(R.id.undo_row).visibility = View.GONE
+            update(design.copy(numbering = r))
+            dialog.dismiss()
+        }
+    }
+
+    private fun undoCarryOn() {
+        val previous = store.undoNumbering ?: return
+        store.undoNumbering = null
+        findViewById<View>(R.id.undo_row).visibility = View.GONE
+        update(design.copy(numbering = previous))
+    }
+
+    // ---- Small view helpers ----
+
+    private fun numberField(value: String, decimal: Boolean = false, signed: Boolean = false) = EditText(this).apply {
+        setText(value)
+        inputType = InputType.TYPE_CLASS_NUMBER or
+            (if (decimal) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0) or
+            (if (signed) InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
+    }
+
+    private fun insertButton(label: Int, into: EditText, field: String) = Button(this).apply {
+        setText(label)
+        setOnClickListener { into.text.insert(into.selectionStart.coerceAtLeast(0), field) }
+    }
+
+    private fun watcher(onChange: () -> Unit) = object : TextWatcher {
+        override fun afterTextChanged(s: Editable?) = onChange()
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+    }
+
+    private val pad get() = (20 * resources.displayMetrics.density).toInt()
+
+    private fun column(vararg views: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(pad, pad / 2, pad, 0)
+        views.forEach { addView(it) }
+    }
+
+    /** Fields with a caption above each, as hints vanish once a field is filled in. */
+    private fun form(vararg fields: Pair<Int, EditText>) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(pad, pad / 2, pad, 0)
+        for ((label, field) in fields) {
+            val caption = TextView(context).apply { setText(label); setPadding(0, pad / 2, 0, 0) }
+            caption.labelFor = View.generateViewId().also { field.id = it }
+            addView(caption)
+            addView(field)
+        }
+    }
+
+    private fun row(vararg views: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        views.forEach { addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+    }
+
+    private fun button(id: Int, onClick: () -> Unit) = findViewById<Button>(id).setOnClickListener { onClick() }
+
+    companion object {
+        val DPIS = listOf(203, 300, 600)
+        private const val ALIGN_ID = 0x7f0a1000
+        private const val ERROR_COLOR = 0xFFC62828.toInt()
+
+        val EMOJI = listOf(
+            "📦", "⚠️", "🔧", "🔨", "⚡", "🔥", "❄️", "☂️", "🍷", "⬆️", "➡️", "✅",
+            "❌", "⭐", "❤️", "🏠", "🚚", "✉️", "🎁", "🔋", "💡", "🧪", "🌱", "🐾",
+            "☕", "🍎", "🧊", "🧴", "🧰", "🪛", "📁", "📚", "🎂", "🎉", "♻️", "🚫",
+        )
     }
 }

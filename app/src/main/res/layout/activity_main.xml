@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
@@ -8,27 +9,168 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="16dp"
+        tools:ignore="ButtonStyle">
 
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/intro" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <ImageView
-            android:id="@+id/sample_barcode"
+            <Spinner
+                android:id="@+id/label_size"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:contentDescription="@string/label_size"
+                android:minHeight="48dp" />
+
+            <Spinner
+                android:id="@+id/dpi"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/printer_resolution"
+                android:minHeight="48dp" />
+        </LinearLayout>
+
+        <io.github.mooseontehloose.labelmaker.LabelView
+            android:id="@+id/label_view"
             android:layout_width="match_parent"
-            android:layout_height="120dp"
+            android:layout_height="260dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/backdrop"
+            android:contentDescription="@string/label_view_description" />
+
+        <TextView
+            android:id="@+id/hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/hint_arrange"
+            android:textAppearance="?android:attr/textAppearanceSmall" />
+
+        <TextView
+            android:id="@+id/problems"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="#C62828"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/selection_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/edit_element"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/edit" />
+
+            <Button
+                android:id="@+id/delete_element"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/delete" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/SectionHeader"
+            android:text="@string/section_add" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/add_text"
+                style="@style/AddButton"
+                android:text="@string/add_text" />
+
+            <Button
+                android:id="@+id/add_barcode"
+                style="@style/AddButton"
+                android:text="@string/add_barcode" />
+
+            <Button
+                android:id="@+id/add_qr"
+                style="@style/AddButton"
+                android:text="@string/add_qr" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/add_emoji"
+                style="@style/AddButton"
+                android:text="@string/add_emoji" />
+
+            <Button
+                android:id="@+id/add_number"
+                style="@style/AddButton"
+                android:text="@string/add_number" />
+
+            <Button
+                android:id="@+id/add_date"
+                style="@style/AddButton"
+                android:text="@string/add_date" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/SectionHeader"
+            android:text="@string/section_numbering" />
+
+        <TextView
+            android:id="@+id/numbering_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" />
+
+        <LinearLayout
+            android:id="@+id/undo_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/undo_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/undo"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/undo" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/numbering"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/set_numbering" />
+
+        <Button
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:background="#FFFFFF"
-            android:importantForAccessibility="no"
-            android:padding="12dp"
-            android:scaleType="fitCenter" />
-
-        <TextView
-            android:id="@+id/sample_caption"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" />
+            android:minHeight="56dp"
+            android:textStyle="bold" />
     </LinearLayout>
 </ScrollView>

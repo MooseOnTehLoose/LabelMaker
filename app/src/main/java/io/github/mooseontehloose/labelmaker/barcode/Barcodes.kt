@@ -6,13 +6,24 @@ import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
 
 /** The barcode types a label can hold. */
-enum class BarcodeType(val format: BarcodeFormat, val label: String) {
-    CODE_128(BarcodeFormat.CODE_128, "Code 128"),
-    CODE_39(BarcodeFormat.CODE_39, "Code 39"),
-    EAN_13(BarcodeFormat.EAN_13, "EAN-13"),
-    UPC_A(BarcodeFormat.UPC_A, "UPC-A"),
-    QR_CODE(BarcodeFormat.QR_CODE, "QR code"),
-    DATA_MATRIX(BarcodeFormat.DATA_MATRIX, "Data Matrix"),
+enum class BarcodeType(
+    val format: BarcodeFormat,
+    val label: String,
+    /** Blank modules needed on each side for scanners to find the code. */
+    val quietZone: Int,
+    val hint: String,
+) {
+    CODE_128(BarcodeFormat.CODE_128, "Code 128", 10, "Letters and numbers. Most scanners read it."),
+    CODE_39(BarcodeFormat.CODE_39, "Code 39", 10, "Capital letters, digits and - . \$ / + % and space."),
+    EAN_13(BarcodeFormat.EAN_13, "EAN-13", 10, "Retail products: 12 digits (the 13th is worked out)."),
+    UPC_A(BarcodeFormat.UPC_A, "UPC-A", 10, "US retail: 11 digits (the 12th is worked out)."),
+    QR_CODE(BarcodeFormat.QR_CODE, "QR code", 4, "Links or longer text. Phones can scan it."),
+    DATA_MATRIX(BarcodeFormat.DATA_MATRIX, "Data Matrix", 1, "A small square code for parts and tools."),
+    ;
+
+    val isLinear: Boolean get() = this != QR_CODE && this != DATA_MATRIX
+
+    override fun toString() = label
 }
 
 /** Draws barcodes with ZXing. */

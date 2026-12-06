@@ -15,5 +15,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".PreviewActivity"
+            android:exported="false"
+            android:label="@string/preview_title"
+            android:parentActivityName=".MainActivity" />
+
+        <!-- Lends finished label PDFs to ZPL Label Print (or a share target) -->
+        <provider
+            android:name=".LabelFileProvider"
+            android:authorities="io.github.mooseontehloose.labelmaker.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

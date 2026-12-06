@@ -6,32 +6,41 @@ series such as serial numbers that count up with each label. It sends the
 finished labels to [ZPL Label Print](https://github.com/MooseOnTehLoose/ZplLabelPrint),
 which prints them on a ZPL label printer.
 
-**Status: early development.** The app currently shows a sample barcode.
+**Status: early development.** You can design labels and print them
+through ZPL Label Print:
 
+- **Label sizes**: 4x2, 4x1, 4x3, 4x6, 2x1, 2.25x1.25, 3x1 and 3x2 in, or
+  a custom size. Changing the size scales everything on the label.
+- **Text**, made as large as fits its box, bold or not, left, centered or
+  right.
+- **Barcodes**: Code 128, Code 39, EAN-13, UPC-A, QR code and Data Matrix,
+  drawn by ZXing in whole printer dots, with quiet zones, so they scan.
+  A barcode that can't hold its data, or can't fit its box, is crossed out
+  and explained.
+- **Emoji**, printed in shades of black as the printer prints them.
+- **Numbered series**: put `{n}` in any text or barcode (`A-{n}`), then
+  choose the first number, how many labels, the step and the digits
+  (`0042`), counting up or down. After printing, the next series carries on
+  from the last number, which you can undo. `{date}` prints today's date.
+- **Arranging**: tap to select, drag to move, drag the corner to resize,
+  tap again to edit.
+- **Preview** of every label, as designed or as it will print (black and
+  white at the printer's resolution), then **Print** hands them to ZPL
+  Label Print, or **Share as PDF** to any app.
 
-Planned
--------
-
-- Common label sizes (4x6, 4x3, 4x2, 4x1, 2x1, 2.25x1.25 in) and custom
-  sizes.
-- Text, with automatic shrink-to-fit.
-- Barcodes: Code 128, Code 39, EAN-13, UPC-A, QR code and Data Matrix,
-  drawn in whole printer dots so they scan reliably.
-- Emoji, shown in black and white as a thermal printer prints them.
-- Numbered series: prefix, suffix, first number, step, zero padding,
-  counting up or down, and carrying on from the last print.
-- Scanning an existing barcode with the camera, to reprint it or carry on
-  its numbering. Reading is done on the phone by ZXing; nothing is uploaded.
-- A preview of every label before printing.
+Planned next: scanning an existing barcode with the camera, saved
+templates, and more text options.
 
 
 How it works with ZPL Label Print
 ---------------------------------
 
-Label Maker never talks to the printer. It renders each label at the exact
-label size and the printer's resolution into a PDF, one page per label,
-and hands that to ZPL Label Print, which previews, checks the printer and
-prints. The two apps are separate because Label Maker will do much more
+Label Maker never talks to the printer. It draws each label into a PDF,
+one page per label at exactly the label's size, and hands it to ZPL Label
+Print, which previews, checks the printer and prints. Barcodes are laid
+out for the printer resolution chosen in Label Maker (203 dpi unless you
+change it), so set it to match the printer. You need ZPL Label Print
+0.1.0-beta.4 or later. The two apps are separate because Label Maker will do much more
 than printing.
 
 
@@ -43,6 +52,7 @@ You need a JDK (17 or later) and the Android SDK (platform 36).
     echo "sdk.dir=$HOME/Android/Sdk" > local.properties
     ./gradlew assembleDebug        # APK in app/build/outputs/apk/debug/
     ./gradlew testDebugUnitTest    # unit tests
+    ./gradlew connectedDebugAndroidTest  # on a device or emulator: labels are drawn, printed to PDF and scanned back
 
 Requires Android 11 or later.
 

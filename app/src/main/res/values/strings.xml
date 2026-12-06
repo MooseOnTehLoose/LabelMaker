@@ -1,6 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Label Maker</string>
-    <string name="intro">Label Maker is in early development. It will design labels (text, barcodes, emoji and numbered series) and send them to ZPL Label Print to print.</string>
-    <string name="sample_caption">A Code 128 barcode drawn on the phone with ZXing: %1$s</string>
+
+    <!-- Editor -->
+    <string name="label_size">Label size</string>
+    <string name="printer_resolution">Printer resolution</string>
+    <string name="dpi_item" tools:ignore="PluralsCandidate">%1$d dpi</string>
+    <string name="custom_size">Custom size…</string>
+    <string name="custom_size_title">Custom label size</string>
+    <string name="custom_width">Width, inches</string>
+    <string name="custom_height">Height, inches</string>
+    <string name="custom_size_invalid">Labels can be 0.5 to 4.5 in wide and 0.25 to 22 in long.</string>
+    <string name="label_view_description">The label. Tap something on it to select it, drag to move it, and drag its corner to resize it.</string>
+    <string name="hint_arrange">Tap to select. Drag to move, drag the corner to resize. Tap again to edit.</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="section_add">Add to the label</string>
+    <string name="add_text">Text</string>
+    <string name="add_barcode">Barcode</string>
+    <string name="add_qr">QR code</string>
+    <string name="add_emoji">Emoji</string>
+    <string name="add_number">Number</string>
+    <string name="add_date">Date</string>
+    <string name="new_text">Text</string>
+    <string name="section_numbering">Numbering</string>
+    <string name="set_numbering">Set numbering…</string>
+    <string name="numbering_unused">Nothing on the label is numbered, so this prints one label. Add a number, or put {n} in any text or barcode, to print a numbered series.</string>
+    <plurals name="numbering_summary">
+        <item quantity="one">%1$d label: %2$s</item>
+        <item quantity="other">%1$d labels: %2$s to %3$s</item>
+    </plurals>
+    <string name="undo">Undo</string>
+    <string name="carried_on">Sent. The next labels start at %1$s.</string>
+    <plurals name="preview_n">
+        <item quantity="one">Preview %d label</item>
+        <item quantity="other">Preview %d labels</item>
+    </plurals>
+    <string name="problems_title">Can\'t draw everything: %1$s</string>
+
+    <!-- Element dialogs -->
+    <string name="edit_text_title">Text</string>
+    <string name="edit_barcode_title">Barcode</string>
+    <string name="text_hint">Text. {n} is the label\'s number, {date} today\'s date.</string>
+    <string name="bold">Bold</string>
+    <string name="align_left">Left</string>
+    <string name="align_center">Center</string>
+    <string name="align_right">Right</string>
+    <string name="insert_number">Insert number</string>
+    <string name="insert_date">Insert date</string>
+    <string name="barcode_data_hint">What it encodes. {n} is the label\'s number.</string>
+    <string name="show_text">Print the text under the bars</string>
+    <string name="barcode_ok">Label 1 will encode: %1$s</string>
+    <string name="barcode_bad">%1$s can\'t encode \"%2$s\".</string>
+    <string name="pick_emoji">Choose an emoji</string>
+    <string name="emoji_note">The printer prints black only, so emoji are printed in shades of black. Simple, bold ones print best.</string>
+
+    <!-- Numbering dialog -->
+    <string name="numbering_title">Numbering</string>
+    <string name="numbering_start">First number</string>
+    <string name="numbering_count">How many labels</string>
+    <string name="numbering_step">Count up by</string>
+    <string name="numbering_digits">Digits (zeros in front, 42 → 0042)</string>
+    <string name="numbering_down">Count down (highest number first)</string>
+    <string name="numbering_carry_on">Carry on next time (start after the last number printed)</string>
+    <string name="numbering_invalid">Use whole numbers: 1 to 9999 labels, a step of 1 or more and 1 to 12 digits.</string>
+
+    <!-- Preview -->
+    <string name="preview_title">Preview</string>
+    <string name="preview_design">Design</string>
+    <string name="preview_printed" tools:ignore="PluralsCandidate">As printed · %1$d dpi</string>
+    <string name="preview_image_description">The label as it will print</string>
+    <string name="previous_label">Previous label</string>
+    <string name="next_label">Next label</string>
+    <string name="arrow_prev">◀</string>
+    <string name="arrow_next">▶</string>
+    <string name="preview_info" tools:ignore="PluralsCandidate">Label %1$d of %2$d · %3$s</string>
+    <plurals name="print_n">
+        <item quantity="one">Print %d label with ZPL Label Print</item>
+        <item quantity="other">Print %d labels with ZPL Label Print</item>
+    </plurals>
+    <string name="share_pdf">Share as PDF</string>
+    <string name="making_pdf">Preparing the labels…</string>
+    <string name="pdf_failed">Couldn\'t prepare the labels: %1$s</string>
+    <string name="printer_app_missing_title">ZPL Label Print isn\'t installed</string>
+    <string name="printer_app_missing">Label Maker prints through the ZPL Label Print app. Install it from its releases page, or share the labels as a PDF instead.</string>
+    <string name="get_printer_app">Get ZPL Label Print</string>
 </resources>
