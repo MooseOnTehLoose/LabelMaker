@@ -46,6 +46,27 @@ You need a JDK (17 or later) and the Android SDK (platform 36).
 
 Requires Android 11 or later.
 
+Release builds (`./gradlew assembleRelease`) are signed with the key
+described in `~/Android/keys/labelmaker-release.properties` (or the file
+given with `-Plabelmaker.signing=<file>`), which holds `storeFile`,
+`storePassword`, `keyAlias` and `keyPassword`, or in the environment
+variables `LABELMAKER_STORE_FILE`, `LABELMAKER_STORE_PASSWORD`,
+`LABELMAKER_KEY_ALIAS` and `LABELMAKER_KEY_PASSWORD`. Without either they're
+built unsigned.
+
+Releases are built by GitHub (`.github/workflows/release.yml`). Set
+`versionName` and `versionCode`, commit and push, then push a tag with the
+release notes as its message:
+
+    git tag -a v0.1.0-alpha.1 --cleanup=verbatim -F notes.md
+    git push origin v0.1.0-alpha.1
+
+The workflow checks that the tag matches `versionName`, runs the tests,
+signs the APK with the key kept in the repository's `release` environment
+secrets (which only `v*` tags can use), checks that it's signed with the
+release certificate, and publishes it. Tags with a `-` (such as
+`-alpha.1`) are published as pre-releases.
+
 
 License
 -------
