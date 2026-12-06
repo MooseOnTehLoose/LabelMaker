@@ -30,6 +30,8 @@ import io.github.mooseontehloose.labelmaker.model.Design
 import io.github.mooseontehloose.labelmaker.model.Element
 import io.github.mooseontehloose.labelmaker.model.LabelSize
 import io.github.mooseontehloose.labelmaker.model.Numbering
+import io.github.mooseontehloose.labelmaker.model.Printer
+import io.github.mooseontehloose.labelmaker.model.PrinterChoice
 import io.github.mooseontehloose.labelmaker.model.Template
 
 /** The label editor. */
@@ -37,6 +39,10 @@ class MainActivity : Activity() {
     private lateinit var store: DesignStore
     private lateinit var labelView: LabelView
     private var design = Design()
+    /** ZPL Label Print's saved printers, or null if it isn't installed. */
+    private var printers: List<Printer>? = null
+    private var choice: PrinterChoice = PrinterChoice.Manual(203)
+    private var choices: List<PrinterChoice> = emptyList()
     /** True while controls are being set from the design, so their listeners don't save. */
     private var binding = false
 
@@ -51,6 +57,8 @@ class MainActivity : Activity() {
         labelView.onEdit = { editElement(it) }
 
         bindSizes()
+        bindPrinters()
+        button(R.id.use_printer_size) { (choice as? PrinterChoice.Saved)?.let { resize(it.printer.labelSize) } }
         button(R.id.edit_element) { selected()?.let { editElement(it) } }
         button(R.id.delete_element) { selected()?.let { update(design.remove(it.id)) } }
         button(R.id.add_text) { add(newText(getString(R.string.new_text)), edit = true) }
@@ -66,8 +74,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // The preview may have moved the numbering on after printing.
-        show(store.load())
+        // The preview may have moved the numbering on after printing, and the
+        // printers may have changed in ZPL Label Print.
+        design = store.load()
+        loadPrinters()
+        show(design)
         val undo = store.undoNumbering
         findViewById<View>(R.id.undo_row).visibility = if (undo != null) View.VISIBLE else View.GONE
         if (undo != null) findViewById<TextView>(R.id.undo_text).text = getString(R.string.carried_on, labelText(design, 0))
@@ -98,8 +109,17 @@ class MainActivity : Activity() {
             notifyDataSetChanged()
         }
         sizes.setSelection(if (common < 0) LabelSize.COMMON.size else common)
-        findViewById<Spinner>(R.id.dpi).setSelection(DPIS.indexOf(d.dpi).coerceAtLeast(0))
+        findViewById<Spinner>(R.id.printer).setSelection(choices.indexOf(choice).coerceAtLeast(0))
         binding = false
+
+        // A printer with other labels loaded: offer its size.
+        val printer = (choice as? PrinterChoice.Saved)?.printer
+        val mismatch = printer != null && printer.labelSize != d.size
+        findViewById<View>(R.id.size_note_row).visibility = if (mismatch) View.VISIBLE else View.GONE
+        if (mismatch) {
+            findViewById<TextView>(R.id.size_note).text = getString(R.string.size_mismatch, printer!!.name, printer.labelSize.label)
+            findViewById<Button>(R.id.use_printer_size).text = getString(R.string.use_size, printer.labelSize.label)
+        }
 
         val n = d.numbering
         findViewById<TextView>(R.id.numbering_summary).text = if (d.usesNumber) {
@@ -146,13 +166,51 @@ class MainActivity : Activity() {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        val dpi = findViewById<Spinner>(R.id.dpi)
-        dpi.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, DPIS.map { getString(R.string.dpi_item, it) })
-        dpi.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+    }
+
+    // ---- Printer ----
+
+    private fun bindPrinters() {
+        val spinner = findViewById<Spinner>(R.id.printer)
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, mutableListOf<String>())
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (!binding && DPIS[position] != design.dpi) update(design.copy(dpi = DPIS[position]))
+                if (binding) return
+                val picked = choices.getOrNull(position) ?: return
+                choice = picked
+                store.printerKey = picked.key
+                // Barcodes are laid out again for this printer's resolution.
+                update(design.copy(dpi = picked.dpi))
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+    }
+
+    /** Reads ZPL Label Print's printers and settles which one labels are for. */
+    private fun loadPrinters() {
+        printers = PrinterApp.printers(this)
+        choices = PrinterChoice.options(printers)
+        choice = PrinterChoice.resolve(store.printerKey, printers, design.dpi)
+        if (design.dpi != choice.dpi) {
+            design = design.copy(dpi = choice.dpi)
+            store.save(design)
+        }
+        @Suppress("UNCHECKED_CAST")
+        (findViewById<Spinner>(R.id.printer).adapter as ArrayAdapter<String>).apply {
+            setNotifyOnChange(false)
+            clear()
+            addAll(choices.map {
+                when (it) {
+                    is PrinterChoice.Saved -> getString(R.string.printer_item, it.printer.name, it.dpi, it.printer.labelSize.label)
+                    is PrinterChoice.Manual -> getString(R.string.printer_manual, it.dpi)
+                }
+            })
+            notifyDataSetChanged()
+        }
+        val list = printers
+        findViewById<TextView>(R.id.printer_note).apply {
+            visibility = if (list.isNullOrEmpty()) View.VISIBLE else View.GONE
+            setText(if (list == null) R.string.printer_app_none else R.string.printer_app_empty)
         }
     }
 
@@ -433,7 +491,6 @@ class MainActivity : Activity() {
     private fun button(id: Int, onClick: () -> Unit) = findViewById<Button>(id).setOnClickListener { onClick() }
 
     companion object {
-        val DPIS = listOf(203, 300, 600)
         private const val ALIGN_ID = 0x7f0a1000
         private const val ERROR_COLOR = 0xFFC62828.toInt()
 

@@ -24,6 +24,10 @@ through ZPL Label Print:
   from the last number, which you can undo. `{date}` prints today's date.
 - **Arranging**: tap to select, drag to move, drag the corner to resize,
   tap again to edit.
+- **Printer**: choose one of the printers saved in ZPL Label Print. Labels
+  are laid out for its resolution (barcodes in whole dots), you're told if
+  it has a different label size loaded, and printing goes to it. Without
+  ZPL Label Print, choose 203, 300 or 600 dpi instead.
 - **Preview** of every label, as designed or as it will print (black and
   white at the printer's resolution), then **Print** hands them to ZPL
   Label Print, or **Share as PDF** to any app.
@@ -37,10 +41,10 @@ How it works with ZPL Label Print
 
 Label Maker never talks to the printer. It draws each label into a PDF,
 one page per label at exactly the label's size, and hands it to ZPL Label
-Print, which previews, checks the printer and prints. Barcodes are laid
-out for the printer resolution chosen in Label Maker (203 dpi unless you
-change it), so set it to match the printer. You need ZPL Label Print
-0.1.0-beta.4 or later. The two apps are separate because Label Maker will do much more
+Print, which previews, checks the printer and prints. Label Maker reads
+ZPL Label Print's saved printers (names, resolutions and label sizes) to
+lay labels out for the chosen one. You need ZPL Label Print 0.1.0-beta.4
+or later. The two apps are separate because Label Maker will do much more
 than printing.
 
 

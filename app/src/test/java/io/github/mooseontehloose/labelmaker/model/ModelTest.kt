@@ -79,3 +79,44 @@ class ModelTest {
         assertNull(LabelSize.parseInches("wide"))
     }
 }
+
+class PrinterChoiceTest {
+    private val shipping = Printer("a", "Shipping", 203, LabelSize(4000, 6000), isDefault = true)
+    private val desk = Printer("b", "Desk", 300, LabelSize(2250, 1250), isDefault = false)
+    private val both = listOf(shipping, desk)
+
+    @Test
+    fun aRememberedPrinterIsUsed() {
+        val c = PrinterChoice.resolve("printer:b", both)
+        assertEquals(PrinterChoice.Saved(desk), c)
+        assertEquals(300, c.dpi)
+    }
+
+    @Test
+    fun withoutAChoiceTheDefaultPrinterIsUsed() {
+        assertEquals(PrinterChoice.Saved(shipping), PrinterChoice.resolve(null, listOf(desk, shipping)))
+    }
+
+    @Test
+    fun aPrinterThatWasDeletedFallsBackToTheDefault() {
+        assertEquals(PrinterChoice.Saved(shipping), PrinterChoice.resolve("printer:gone", both))
+    }
+
+    @Test
+    fun aChosenResolutionStaysChosen() {
+        assertEquals(PrinterChoice.Manual(600), PrinterChoice.resolve("dpi:600", both))
+    }
+
+    @Test
+    fun withoutThePrinterAppTheResolutionIsKept() {
+        assertEquals(PrinterChoice.Manual(300), PrinterChoice.resolve(null, null, fallbackDpi = 300))
+        assertEquals(PrinterChoice.Manual(203), PrinterChoice.resolve("printer:a", null, fallbackDpi = 123))
+    }
+
+    @Test
+    fun optionsListPrintersDefaultFirstThenResolutions() {
+        val keys = PrinterChoice.options(listOf(desk, shipping)).map { it.key }
+        assertEquals(listOf("printer:a", "printer:b", "dpi:203", "dpi:300", "dpi:600"), keys)
+        assertEquals(PrinterChoice.Saved(desk), PrinterChoice.resolve(PrinterChoice.Saved(desk).key, both))
+    }
+}

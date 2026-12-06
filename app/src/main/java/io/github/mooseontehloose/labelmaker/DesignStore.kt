@@ -20,6 +20,11 @@ class DesignStore(context: Context) {
         tmp.renameTo(file)
     }
 
+    /** The printer chosen to lay labels out for (a PrinterChoice key). */
+    var printerKey: String?
+        get() = prefs.getString("printer", null)
+        set(v) = prefs.edit().putString("printer", v).apply()
+
     /**
      * After a numbered print, the numbering it replaced, so the move on to
      * the next numbers can be undone (if the print was cancelled, say).

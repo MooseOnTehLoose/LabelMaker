@@ -12,26 +12,46 @@
         android:padding="16dp"
         tools:ignore="ButtonStyle">
 
+        <Spinner
+            android:id="@+id/printer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/printer"
+            android:minHeight="48dp" />
+
+        <TextView
+            android:id="@+id/printer_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="?android:attr/textAppearanceSmall"
+            android:visibility="gone" />
+
+        <Spinner
+            android:id="@+id/label_size"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/label_size"
+            android:minHeight="48dp" />
+
         <LinearLayout
+            android:id="@+id/size_note_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone">
 
-            <Spinner
-                android:id="@+id/label_size"
+            <TextView
+                android:id="@+id/size_note"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:contentDescription="@string/label_size"
-                android:minHeight="48dp" />
+                android:layout_weight="1" />
 
-            <Spinner
-                android:id="@+id/dpi"
+            <Button
+                android:id="@+id/use_printer_size"
+                style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/printer_resolution"
-                android:minHeight="48dp" />
+                android:layout_height="wrap_content" />
         </LinearLayout>
 
         <io.github.mooseontehloose.labelmaker.LabelView

@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
 import io.github.mooseontehloose.labelmaker.model.Design
+import io.github.mooseontehloose.labelmaker.model.PrinterChoice
 import io.github.mooseontehloose.labelmaker.render.LabelOutput
 import java.io.File
 import java.time.LocalDate
@@ -116,7 +117,9 @@ class PreviewActivity : Activity() {
 
     private fun print(pdf: Uri) {
         try {
-            startActivity(PrinterApp.printIntent(pdf, design.size))
+            // Print on the printer the labels were laid out for, if one was chosen.
+            val choice = PrinterChoice.resolve(store.printerKey, PrinterApp.printers(this), design.dpi)
+            startActivity(PrinterApp.printIntent(pdf, design.size, (choice as? PrinterChoice.Saved)?.printer?.id))
         } catch (e: ActivityNotFoundException) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.printer_app_missing_title)
