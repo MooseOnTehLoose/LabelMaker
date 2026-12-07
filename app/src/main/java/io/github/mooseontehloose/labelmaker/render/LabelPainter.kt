@@ -88,7 +88,7 @@ object LabelPainter {
     /** Draws the barcode, or a placeholder and returns why it can't be drawn. */
     fun drawBarcode(canvas: Canvas, e: Element.Barcode, data: String, u: Float, dpi: Int): String? {
         val modules = try {
-            Barcodes.modules(e.type, data)
+            Barcodes.modules(e.type, data, e.errorCorrection)
         } catch (x: WriterException) {
             return placeholder(canvas, e, u, "${e.type.label} can't hold \"$data\"")
         } catch (x: IllegalArgumentException) {

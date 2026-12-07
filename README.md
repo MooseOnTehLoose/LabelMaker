@@ -17,6 +17,11 @@ through ZPL Label Print:
   drawn by ZXing in whole printer dots, with quiet zones, so they scan.
   A barcode that can't hold its data, or can't fit its box, is crossed out
   and explained.
+- **QR codes** for what phones do something with when they scan them: a
+  link, a Wi-Fi network to join, a contact to save, an email, a phone
+  number or a text message, each filled in through its own form (or plain
+  text). Choose how much damage the code survives (error correction, from
+  7% to 30%); higher needs a bigger code.
 - **Emoji**, printed in shades of black as the printer prints them.
 - **Numbered series**: put `{n}` in any text or barcode (`A-{n}`), then
   choose the first number, how many labels, the step and the digits

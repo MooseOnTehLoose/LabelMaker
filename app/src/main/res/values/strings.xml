@@ -48,6 +48,8 @@
     <string name="align_center">Center</string>
     <string name="align_right">Right</string>
     <string name="insert_number">Insert number</string>
+    <string name="qr_contents">What the QR code holds</string>
+    <string name="qr_error_correction">Error correction</string>
     <string name="insert_date">Insert date</string>
     <string name="barcode_data_hint">What it encodes. {n} is the label\'s number.</string>
     <string name="show_text">Print the text under the bars</string>

@@ -28,6 +28,9 @@ import android.widget.Spinner
 import android.widget.TextView
 import io.github.mooseontehloose.labelmaker.barcode.BarcodeType
 import io.github.mooseontehloose.labelmaker.barcode.Barcodes
+import io.github.mooseontehloose.labelmaker.barcode.QrContent
+import io.github.mooseontehloose.labelmaker.barcode.QrErrorCorrection
+import io.github.mooseontehloose.labelmaker.barcode.QrKind
 import io.github.mooseontehloose.labelmaker.model.Align
 import io.github.mooseontehloose.labelmaker.model.Box
 import io.github.mooseontehloose.labelmaker.model.Design
@@ -414,38 +417,167 @@ class MainActivity : Activity() {
             setSelection(types.indexOf(e.type))
         }
         val hint = TextView(this)
+        // Insert number goes into whichever field was typed in last.
+        var target: EditText? = null
+        fun focusTarget(f: EditText) = f.setOnFocusChangeListener { v, has -> if (has) target = v as EditText }
         val data = EditText(this).apply {
             setText(e.data)
             this.hint = getString(R.string.barcode_data_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
+        focusTarget(data)
+        target = data
         val check = TextView(this)
         val showText = CheckBox(this).apply { setText(R.string.show_text); isChecked = e.showText }
 
-        fun validate() {
+        // A QR code is filled in through a form for what it holds.
+        val kinds = QrKind.entries
+        var values = mutableMapOf<String, String>()
+        var readers = mapOf<String, () -> String>()
+        val kind = Spinner(this).apply { adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, kinds) }
+        val qrForm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val levels = QrErrorCorrection.entries
+        val level = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, levels)
+            setSelection(levels.indexOf(e.errorCorrection))
+        }
+        val qrViews = listOf(caption(R.string.qr_contents), kind, qrForm, caption(R.string.qr_error_correction), level)
+        var shownKind: QrKind? = null
+
+        fun isQr() = types[type.selectedItemPosition] == BarcodeType.QR_CODE
+        fun qrText() = kinds[kind.selectedItemPosition].build(values + readers.mapValues { it.value() }).encode()
+        fun encoded() = if (isQr()) qrText() else data.text.toString()
+
+        lateinit var validate: () -> Unit
+        fun buildForm(k: QrKind) {
+            values.putAll(readers.mapValues { it.value() }) // carry matching fields over, such as a phone number
+            shownKind = k
+            qrForm.removeAllViews()
+            val r = mutableMapOf<String, () -> String>()
+            var password: View? = null
+            var passwordCaption: View? = null
+            for (f in k.fields) {
+                val v = values[f.key] ?: ""
+                when (f.input) {
+                    QrKind.Input.CHECK -> {
+                        val box = CheckBox(this).apply { text = f.label; isChecked = v == "true"; setOnCheckedChangeListener { _, _ -> validate() } }
+                        qrForm.addView(box)
+                        r[f.key] = { box.isChecked.toString() }
+                    }
+                    QrKind.Input.SECURITY -> {
+                        val options = QrContent.Security.entries
+                        val spinner = Spinner(this).apply {
+                            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, options)
+                            setSelection(options.indexOfFirst { it.name == v }.coerceAtLeast(0))
+                        }
+                        qrForm.addView(caption(f.label)); qrForm.addView(spinner)
+                        r[f.key] = { options[spinner.selectedItemPosition].name }
+                        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                                val open = options[position] == QrContent.Security.NONE
+                                password?.visibility = if (open) View.GONE else View.VISIBLE
+                                passwordCaption?.visibility = password?.visibility ?: View.VISIBLE
+                                validate()
+                            }
+                            override fun onNothingSelected(parent: AdapterView<*>?) {}
+                        }
+                    }
+                    else -> {
+                        val field = EditText(this).apply {
+                            setText(v)
+                            inputType = when (f.input) {
+                                QrKind.Input.MULTILINE -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                                QrKind.Input.URL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                                QrKind.Input.PHONE -> InputType.TYPE_CLASS_PHONE
+                                QrKind.Input.EMAIL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                                // Shown: it's printed on the label anyway.
+                                QrKind.Input.PASSWORD -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                                else -> InputType.TYPE_CLASS_TEXT
+                            }
+                            addTextChangedListener(watcher { validate() })
+                        }
+                        focusTarget(field)
+                        val c = caption(f.label)
+                        qrForm.addView(c); qrForm.addView(field)
+                        if (f.input == QrKind.Input.PASSWORD) { password = field; passwordCaption = c }
+                        r[f.key] = { field.text.toString() }
+                    }
+                }
+            }
+            readers = r
+            target = (0 until qrForm.childCount).map { qrForm.getChildAt(it) }.filterIsInstance<EditText>().firstOrNull() ?: data
+        }
+
+        validate = {
             val t = types[type.selectedItemPosition]
             hint.text = t.hint
             showText.visibility = if (t.isLinear) View.VISIBLE else View.GONE
-            val value = Template.fill(data.text.toString(), design.numbering, 0)
-            val ok = runCatching { Barcodes.modules(t, value) }.isSuccess
+            data.visibility = if (isQr()) View.GONE else View.VISIBLE
+            qrViews.forEach { it.visibility = if (isQr()) View.VISIBLE else View.GONE }
+            val value = Template.fill(encoded(), design.numbering, 0)
+            val ok = runCatching { Barcodes.modules(t, value, levels[level.selectedItemPosition]) }.isSuccess
             check.text = if (ok) getString(R.string.barcode_ok, value) else getString(R.string.barcode_bad, t.label, value)
             check.setTextColor(if (ok) hint.currentTextColor else ERROR_COLOR)
         }
+
+        // Start the form from what the code holds now.
+        fun startForm(text: String) {
+            val content = QrContent.parse(text)
+            values = content.values().toMutableMap()
+            readers = emptyMap()
+            kind.setSelection(kinds.indexOf(content.kind))
+            buildForm(content.kind)
+        }
+        startForm(e.data)
+        var wasQr = isQr()
+
         type.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                // Switching between a QR code and another type keeps what it encodes.
+                if (isQr() && !wasQr) startForm(data.text.toString())
+                if (!isQr() && wasQr) data.setText(qrText())
+                wasQr = isQr()
+                validate()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        kind.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (kinds[position] != shownKind) buildForm(kinds[position])
+                validate()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        level.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = validate()
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
         data.addTextChangedListener(watcher { validate() })
         validate()
+
+        val insert = Button(this).apply {
+            setText(R.string.insert_number)
+            setOnClickListener { target?.let { it.text.insert(it.selectionStart.coerceAtLeast(0), Template.NUMBER) } }
+        }
+        val content = column(type, hint, data, *qrViews.toTypedArray(), insert, check, showText)
         AlertDialog.Builder(this)
             .setTitle(R.string.edit_barcode_title)
-            .setView(column(type, hint, data, insertButton(R.string.insert_number, data, Template.NUMBER), check, showText))
+            .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                update(design.replace(e.copy(type = types[type.selectedItemPosition], data = data.text.toString(), showText = showText.isChecked)))
+                update(design.replace(e.copy(
+                    type = types[type.selectedItemPosition],
+                    data = encoded(),
+                    showText = showText.isChecked,
+                    errorCorrection = levels[level.selectedItemPosition],
+                )))
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
+
+    private fun caption(label: Int) = caption(getString(label))
+
+    private fun caption(label: String) = TextView(this).apply { text = label; setPadding(0, pad / 2, 0, 0) }
 
     private fun pickEmoji(onPick: (String) -> Unit) {
         val grid = GridView(this).apply {

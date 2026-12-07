@@ -1,6 +1,7 @@
 package io.github.mooseontehloose.labelmaker.model
 
 import io.github.mooseontehloose.labelmaker.barcode.BarcodeType
+import io.github.mooseontehloose.labelmaker.barcode.QrErrorCorrection
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -38,6 +39,8 @@ sealed class Element {
         val data: String,
         /** Print the data as text under a 1D barcode. */
         val showText: Boolean = true,
+        /** For a QR code. */
+        val errorCorrection: QrErrorCorrection = QrErrorCorrection.M,
     ) : Element() {
         override fun moved(box: Box) = copy(box = box)
     }
@@ -112,7 +115,7 @@ data class Design(
 
         private fun elementJson(e: Element): JSONObject = when (e) {
             is Element.Text -> JSONObject().put("kind", "text").put("text", e.text).put("bold", e.bold).put("align", e.align.name)
-            is Element.Barcode -> JSONObject().put("kind", "barcode").put("type", e.type.name).put("data", e.data).put("showText", e.showText)
+            is Element.Barcode -> JSONObject().put("kind", "barcode").put("type", e.type.name).put("data", e.data).put("showText", e.showText).put("ec", e.errorCorrection.name)
         }.put("id", e.id).put("box", boxJson(e.box))
 
         /** Null for an element this version doesn't know, so newer designs still open. */
@@ -123,7 +126,9 @@ data class Design(
                 "text" -> Element.Text(id, box, o.getString("text"), o.optBoolean("bold"),
                     runCatching { Align.valueOf(o.getString("align")) }.getOrDefault(Align.CENTER))
                 "barcode" -> runCatching { BarcodeType.valueOf(o.getString("type")) }.getOrNull()?.let {
-                    Element.Barcode(id, box, it, o.getString("data"), o.optBoolean("showText", true))
+                    // Designs saved before this was chosen used ZXing's default, Low.
+                    val ec = runCatching { QrErrorCorrection.valueOf(o.optString("ec", "L")) }.getOrDefault(QrErrorCorrection.M)
+                    Element.Barcode(id, box, it, o.getString("data"), o.optBoolean("showText", true), ec)
                 }
                 else -> null
             }

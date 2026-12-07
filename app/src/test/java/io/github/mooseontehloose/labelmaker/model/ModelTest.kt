@@ -120,3 +120,17 @@ class PrinterChoiceTest {
         assertEquals(PrinterChoice.Saved(desk), PrinterChoice.resolve(PrinterChoice.Saved(desk).key, both))
     }
 }
+
+class QrErrorCorrectionSavingTest {
+    @Test
+    fun errorCorrectionIsSavedAndOldDesignsKeepLow() {
+        val qr = io.github.mooseontehloose.labelmaker.model.Element.Barcode(
+            box = Box(0, 0, 1000, 1000), type = io.github.mooseontehloose.labelmaker.barcode.BarcodeType.QR_CODE, data = "x",
+            errorCorrection = io.github.mooseontehloose.labelmaker.barcode.QrErrorCorrection.H,
+        )
+        val d = Design(elements = listOf(qr))
+        assertEquals(d, Design.fromJson(d.toJson()))
+        val old = org.json.JSONObject(d.toJson().toString().replace(",\"ec\":\"H\"", ""))
+        assertEquals(io.github.mooseontehloose.labelmaker.barcode.QrErrorCorrection.L, (Design.fromJson(old).elements[0] as io.github.mooseontehloose.labelmaker.model.Element.Barcode).errorCorrection)
+    }
+}
