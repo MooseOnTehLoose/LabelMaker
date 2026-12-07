@@ -134,3 +134,46 @@ class QrErrorCorrectionSavingTest {
         assertEquals(io.github.mooseontehloose.labelmaker.barcode.QrErrorCorrection.L, (Design.fromJson(old).elements[0] as io.github.mooseontehloose.labelmaker.model.Element.Barcode).errorCorrection)
     }
 }
+
+class PlacementTest {
+    private val label = LabelSize(4000, 2000)
+
+    private fun clear(box: Box, taken: List<Box>) {
+        assertTrue("$box inside the margins", box.x >= Placement.MARGIN && box.y >= Placement.MARGIN &&
+            box.right <= label.widthMils - Placement.MARGIN && box.bottom <= label.heightMils - Placement.MARGIN)
+        assertTrue("$box clear of $taken", taken.none { Placement.overlaps(box, it) })
+    }
+
+    @Test
+    fun anEmptyLabelStartsAtTheTopLeft() {
+        assertEquals(Box(100, 100, 2400, 500), Placement.free(label, emptyList(), 2400, 500))
+    }
+
+    @Test
+    fun theNextGoesBesideOrBelowWhatsThere() {
+        val first = Box(100, 100, 2400, 500)
+        val beside = Placement.free(label, listOf(first), 1000, 500)!!
+        assertEquals(Box(2550, 100, 1000, 500), beside) // to its right, top edges lined up
+        val below = Placement.free(label, listOf(first), 2400, 500)!!
+        assertEquals(Box(100, 650, 2400, 500), below) // no room to the right, so under it, left edges lined up
+    }
+
+    @Test
+    fun theSampleLabelHasRoomForText() {
+        val taken = Design.sample().elements.map { it.box }
+        val box = Placement.free(label, taken, 2400, 500)!!
+        clear(box, taken)
+    }
+
+    @Test
+    fun itShrinksToFitAndGivesUpWhenFull() {
+        val taken = listOf(Box(100, 100, 3800, 1300))
+        // 500 mils left at the bottom, less margins and gap: a 1000-high box is made 600 high or less.
+        val box = Placement.free(label, taken, 1500, 1000)!!
+        clear(box, taken)
+        assertTrue(box.h < 1000 && box.w * 1000 / box.h in 1490..1510)
+        assertNull(Placement.free(label, listOf(Box(0, 0, 4000, 2000)), 500, 500))
+        assertEquals(Box(100, 100, 3500, 350), Placement.free(label, emptyList(), 5000, 500)) // too wide: made smaller
+        assertNull(Placement.free(label, emptyList(), 12000, 500)) // too wide even at 40%
+    }
+}

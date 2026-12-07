@@ -48,6 +48,7 @@
     <string name="align_center">Center</string>
     <string name="align_right">Right</string>
     <string name="insert_number">Insert number</string>
+    <string name="no_free_space">No free space on the label, so it\'s on top of the rest: drag it into place, or make room.</string>
     <string name="qr_contents">What the QR code holds</string>
     <string name="qr_error_correction">Error correction</string>
     <string name="insert_date">Insert date</string>

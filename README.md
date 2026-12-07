@@ -27,8 +27,9 @@ through ZPL Label Print:
   choose the first number, how many labels, the step and the digits
   (`0042`), counting up or down. After printing, the next series carries on
   from the last number, which you can undo. `{date}` prints today's date.
-- **Arranging**: tap to select, drag to move, drag the corner to resize,
-  tap again to edit.
+- **Arranging**: new things go in free space on the label (made smaller
+  if need be), lined up with what's there. Tap to select, drag to move,
+  drag the corner to resize, tap again to edit.
 - **Printer**: choose one of the printers saved in ZPL Label Print. Labels
   are laid out for its resolution (barcodes in whole dots), you're told if
   it has a different label size loaded, and printing goes to it. Without

@@ -26,6 +26,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import io.github.mooseontehloose.labelmaker.barcode.BarcodeType
 import io.github.mooseontehloose.labelmaker.barcode.Barcodes
 import io.github.mooseontehloose.labelmaker.barcode.QrContent
@@ -37,6 +38,7 @@ import io.github.mooseontehloose.labelmaker.model.Design
 import io.github.mooseontehloose.labelmaker.model.Element
 import io.github.mooseontehloose.labelmaker.model.LabelSize
 import io.github.mooseontehloose.labelmaker.model.Numbering
+import io.github.mooseontehloose.labelmaker.model.Placement
 import io.github.mooseontehloose.labelmaker.model.Printer
 import io.github.mooseontehloose.labelmaker.model.PrinterChoice
 import io.github.mooseontehloose.labelmaker.model.Template
@@ -347,7 +349,10 @@ class MainActivity : Activity() {
 
     // ---- Adding things ----
 
-    /** A new element's box: centered, a fraction of the label. */
+    /**
+     * A new element's box, a fraction of the label: in free space if there's
+     * any (made smaller if need be), else centered on top of the rest.
+     */
     private fun centered(wFrac: Double, hFrac: Double, square: Boolean = false): Box {
         val size = design.size
         var w = (size.widthMils * wFrac).toInt()
@@ -355,7 +360,8 @@ class MainActivity : Activity() {
         if (square) {
             w = minOf(w, h); h = w
         }
-        return Box((size.widthMils - w) / 2, (size.heightMils - h) / 2, w, h)
+        return Placement.free(size, design.elements.map { it.box }, w, h)
+            ?: Box((size.widthMils - w) / 2, (size.heightMils - h) / 2, w, h)
     }
 
     private fun newText(text: String, bold: Boolean = false, square: Boolean = false) =
@@ -368,6 +374,9 @@ class MainActivity : Activity() {
     )
 
     private fun add(e: Element, edit: Boolean = false) {
+        if (design.elements.any { Placement.overlaps(e.box, it.box) }) {
+            Toast.makeText(this, R.string.no_free_space, Toast.LENGTH_LONG).show()
+        }
         update(design.copy(elements = design.elements + e))
         labelView.selectedId = e.id
         if (edit) editElement(e)
