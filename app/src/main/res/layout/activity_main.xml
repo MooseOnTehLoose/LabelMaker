@@ -147,6 +147,13 @@
                 android:text="@string/add_date" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/scan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/scan_button" />
+
         <TextView
             style="@style/SectionHeader"
             android:text="@string/section_numbering" />

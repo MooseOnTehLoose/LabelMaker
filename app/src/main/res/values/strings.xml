@@ -57,7 +57,61 @@
     <string name="barcode_ok">Label 1 will encode: %1$s</string>
     <string name="barcode_bad">%1$s can\'t encode \"%2$s\".</string>
     <string name="pick_emoji">Choose an emoji</string>
-    <string name="emoji_note">The printer prints black only, so emoji are printed in shades of black. Simple, bold ones print best.</string>
+    <string name="emoji_note">The printer prints black only, so emoji are printed in shades of black and light ones come out faint. Simple, bold ones print best; to print one darker, edit it and choose Darker shades or Solid black.</string>
+    <string name="italic">Italic</string>
+    <string name="font">Font</string>
+    <string name="rotation">Direction</string>
+    <string-array name="rotations">
+        <item>Across</item>
+        <item>Turned right, reading down</item>
+        <item>Upside down</item>
+        <item>Turned left, reading up</item>
+    </string-array>
+    <string name="max_size">Largest size, in points</string>
+    <string name="max_size_hint">Blank: as large as fits</string>
+    <string name="inverted">White on black</string>
+    <string name="shading">Colours (emoji)</string>
+    <string name="shading_note">The printer prints black dots only, so colours become patterns of dots and light ones look faint. Darker shades and Solid black are drawn dot by dot, as they\'ll print.</string>
+
+    <!-- Scanning -->
+    <string name="scan_button">Scan a barcode or QR code</string>
+    <string name="scan_title">Scan a code</string>
+    <string name="scan_message">Take a photo of a barcode or QR code, or choose a picture of one, to put the same code on the label. Hold the phone steady, close enough that the code fills most of the photo.</string>
+    <string name="scan_camera">Take a photo</string>
+    <string name="scan_picture">Choose a picture</string>
+    <string name="scan_no_camera">There\'s no camera app to take the photo.</string>
+    <string name="scan_no_picker">There\'s no app to choose a picture with.</string>
+    <string name="scanning">Looking for codes…</string>
+    <string name="scan_failed">Couldn\'t read the picture: %1$s</string>
+    <string name="scan_none_title">No code found</string>
+    <string name="scan_none">Try again closer, in good light, with the code flat and filling most of the photo, and no glare on it.</string>
+    <string name="scan_again">Try again</string>
+    <string name="scan_which">Which code?</string>
+    <string name="scan_converted">That\'s %1$s, which labels can\'t print, so it\'s a %2$s holding the same text.</string>
+
+    <!-- Templates -->
+    <string name="open_template">Templates…</string>
+    <string name="templates_title">Templates</string>
+    <string name="save_template">Save as template…</string>
+    <string name="save_template_title">Save as template</string>
+    <string name="save_template_note">Saves the label: its size, what\'s on it and its numbering. Open it from Templates to start a new label from it.</string>
+    <string name="template_name">Name</string>
+    <string name="template_name_needed">Give it a name.</string>
+    <string name="template_name_taken">Another template has that name.</string>
+    <string name="template_saved">Saved \"%1$s\".</string>
+    <string name="template_replace">There\'s already a template called \"%1$s\". Replace it with this label?</string>
+    <string name="template_blank">Blank label</string>
+    <string name="template_example">Example: asset tag</string>
+    <string name="template_item">%1$s (%2$s)</string>
+    <string name="template_long_press">Long-press a template to rename or delete it.</string>
+    <string name="template_open_title">Open \"%1$s\"?</string>
+    <string name="template_open_message">It replaces the label you\'re working on. Save that as a template first to keep it.</string>
+    <string name="template_delete">Delete the template \"%1$s\"?</string>
+    <string name="save">Save</string>
+    <string name="replace">Replace</string>
+    <string name="open">Open</string>
+    <string name="save_first">Save first</string>
+    <string name="rename">Rename</string>
 
     <!-- Numbering dialog -->
     <string name="numbering_title">Numbering</string>

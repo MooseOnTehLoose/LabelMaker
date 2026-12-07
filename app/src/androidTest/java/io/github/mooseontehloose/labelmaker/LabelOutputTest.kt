@@ -18,6 +18,7 @@ import io.github.mooseontehloose.labelmaker.model.Design
 import io.github.mooseontehloose.labelmaker.model.Element
 import io.github.mooseontehloose.labelmaker.model.LabelSize
 import io.github.mooseontehloose.labelmaker.model.Numbering
+import io.github.mooseontehloose.labelmaker.model.Shading
 import io.github.mooseontehloose.labelmaker.render.LabelOutput
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -143,5 +144,66 @@ class LabelOutputTest {
         val d = design(BarcodeType.CODE_128, "ABC{n}", size = LabelSize(1000, 1000), numbering = Numbering(start = 1, count = 3, step = 999_999_999))
         val problems = LabelOutput.writePdf(d, pdf).map { it.index }
         assertTrue(problems.isNotEmpty() && 0 !in problems)
+    }
+
+    /** The average darkness (0 white, 1 black) of a page. */
+    private fun ink(page: Bitmap): Double {
+        val px = IntArray(page.width * page.height)
+        page.getPixels(px, 0, page.width, 0, 0, page.width, page.height)
+        return px.sumOf { 1.0 - Color.luminance(it).toDouble() } / px.size
+    }
+
+    private fun textLabel(text: Element.Text, dpi: Int = 203): Bitmap {
+        val d = Design(size = LabelSize(2000, 2000), dpi = dpi, elements = listOf(text))
+        LabelOutput.writePdf(d, pdf)
+        return pages(dpi, d.size).single()
+    }
+
+    private val star = Element.Text(box = Box(100, 100, 1800, 1800), text = "⭐")
+
+    @Test
+    fun darkerAndSolidEmojiPrintDarker() {
+        val asDrawn = ink(textLabel(star))
+        val darker = ink(textLabel(star.copy(shading = Shading.DARKER)))
+        val solid = ink(textLabel(star.copy(shading = Shading.SOLID)))
+        assertTrue("as drawn $asDrawn < darker $darker < solid $solid", asDrawn < darker && darker < solid)
+    }
+
+    @Test
+    fun solidEmojiAreOnlyBlackAndWhiteOnTheDots() {
+        for (dpi in listOf(203, 300)) {
+            val page = textLabel(star.copy(shading = Shading.SOLID), dpi)
+            val px = IntArray(page.width * page.height)
+            page.getPixels(px, 0, page.width, 0, 0, page.width, page.height)
+            assertEquals("gray pixels at $dpi dpi", 0, px.count { (it and 0xFF) in 40..215 })
+        }
+    }
+
+    @Test
+    fun whiteOnBlackFillsTheBox() {
+        val box = Box(0, 0, 2000, 2000)
+        val plain = ink(textLabel(Element.Text(box = box, text = "A")))
+        val inverted = ink(textLabel(Element.Text(box = box, text = "A", inverted = true)))
+        assertEquals(1.0 - plain, inverted, 0.03)
+        // Shaded, it's drawn the same way.
+        val shaded = ink(textLabel(Element.Text(box = box, text = "A", inverted = true, shading = Shading.DARKER)))
+        assertEquals(inverted, shaded, 0.03)
+    }
+
+    @Test
+    fun turnedTextRunsDownTheLabel() {
+        // A long word in a tall box: turned, it's much larger and so inkier.
+        val tall = Box(800, 0, 400, 2000)
+        val across = ink(textLabel(Element.Text(box = tall, text = "WAREHOUSE")))
+        val down = ink(textLabel(Element.Text(box = tall, text = "WAREHOUSE", rotation = 90)))
+        assertTrue("across $across, down $down", down > across * 3)
+    }
+
+    @Test
+    fun aLargestSizeKeepsTextSmall() {
+        val box = Box(0, 0, 2000, 2000)
+        val full = ink(textLabel(Element.Text(box = box, text = "X")))
+        val small = ink(textLabel(Element.Text(box = box, text = "X", maxPoints = 12)))
+        assertTrue("full $full, 12 pt $small", small < full / 20)
     }
 }

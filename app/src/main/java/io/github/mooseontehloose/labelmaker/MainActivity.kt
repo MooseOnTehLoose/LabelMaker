@@ -3,7 +3,11 @@ package io.github.mooseontehloose.labelmaker
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.provider.MediaStore
 import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
@@ -32,15 +36,21 @@ import io.github.mooseontehloose.labelmaker.barcode.Barcodes
 import io.github.mooseontehloose.labelmaker.barcode.QrContent
 import io.github.mooseontehloose.labelmaker.barcode.QrErrorCorrection
 import io.github.mooseontehloose.labelmaker.barcode.QrKind
+import io.github.mooseontehloose.labelmaker.barcode.ScannedCode
+import io.github.mooseontehloose.labelmaker.barcode.Scanner
 import io.github.mooseontehloose.labelmaker.model.Align
 import io.github.mooseontehloose.labelmaker.model.Box
 import io.github.mooseontehloose.labelmaker.model.Design
 import io.github.mooseontehloose.labelmaker.model.Element
+import io.github.mooseontehloose.labelmaker.model.Font
 import io.github.mooseontehloose.labelmaker.model.LabelSize
 import io.github.mooseontehloose.labelmaker.model.Numbering
 import io.github.mooseontehloose.labelmaker.model.Placement
 import io.github.mooseontehloose.labelmaker.model.Printer
 import io.github.mooseontehloose.labelmaker.model.PrinterChoice
+import io.github.mooseontehloose.labelmaker.model.SavedTemplate
+import io.github.mooseontehloose.labelmaker.model.Shading
+import io.github.mooseontehloose.labelmaker.model.TemplateStore
 import io.github.mooseontehloose.labelmaker.model.Template
 import io.github.mooseontehloose.labelmaker.render.LabelOutput
 import io.github.mooseontehloose.labelmaker.render.LabelProblem
@@ -62,19 +72,26 @@ class MainActivity : Activity() {
     private var binding = false
 
     private lateinit var updates: UpdateCheck
+    private lateinit var templates: TemplateStore
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(Menu.NONE, MENU_OPEN_TEMPLATE, 1, R.string.open_template)
+        menu.add(Menu.NONE, MENU_SAVE_TEMPLATE, 2, R.string.save_template)
         updates.addTo(menu)
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean =
-        updates.onItem(item) || super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        MENU_OPEN_TEMPLATE -> { openTemplate(); true }
+        MENU_SAVE_TEMPLATE -> { saveTemplate(); true }
+        else -> updates.onItem(item) || super.onOptionsItemSelected(item)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = DesignStore(this)
+        templates = TemplateStore(File(filesDir, "templates"))
         updates = UpdateCheck(this, "MooseOnTehLoose/LabelMaker")
         // Opened from the launcher, not to print something: see if there's a newer release.
         if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) updates.checkIfDue()
@@ -95,6 +112,7 @@ class MainActivity : Activity() {
         button(R.id.add_emoji) { pickEmoji { add(newText(it, square = true)) } }
         button(R.id.add_number) { add(newText(Template.NUMBER, bold = true)) }
         button(R.id.add_date) { add(newText(Template.DATE)) }
+        button(R.id.scan) { scan() }
         button(R.id.numbering) { editNumbering() }
         button(R.id.undo) { undoCarryOn() }
         button(R.id.print) { makePdf { pdf, problems -> confirmProblems(problems) { print(pdf) } } }
@@ -408,12 +426,33 @@ class MainActivity : Activity() {
             insertButton(R.string.insert_number, text, Template.NUMBER),
             insertButton(R.string.insert_date, text, Template.DATE),
         )
+        val italic = CheckBox(this).apply { setText(R.string.italic); isChecked = e.italic }
+        val fonts = Font.entries
+        val font = spinner(fonts, fonts.indexOf(e.font))
+        val turns = resources.getStringArray(R.array.rotations).toList()
+        val rotation = spinner(turns, Design.ROTATIONS.indexOf(e.rotation).coerceAtLeast(0))
+        val maxSize = numberField(e.maxPoints?.toString() ?: "").apply { hint = getString(R.string.max_size_hint) }
+        val inverted = CheckBox(this).apply { setText(R.string.inverted); isChecked = e.inverted }
+        val shadings = Shading.entries
+        val shading = spinner(shadings, shadings.indexOf(e.shading))
+        val content = column(
+            text, inserts, row(bold, italic), align,
+            caption(R.string.font), font, caption(R.string.rotation), rotation,
+            caption(R.string.max_size), maxSize, inverted,
+            caption(R.string.shading), shading, TextView(this).apply { setText(R.string.shading_note) },
+        )
         AlertDialog.Builder(this)
             .setTitle(R.string.edit_text_title)
-            .setView(column(text, inserts, bold, align))
+            .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val a = aligns.getOrNull(align.checkedRadioButtonId - ALIGN_ID)?.first ?: e.align
-                update(design.replace(e.copy(text = text.text.toString(), bold = bold.isChecked, align = a)))
+                update(design.replace(e.copy(
+                    text = text.text.toString(), bold = bold.isChecked, align = a,
+                    italic = italic.isChecked, font = fonts[font.selectedItemPosition],
+                    rotation = Design.ROTATIONS[rotation.selectedItemPosition],
+                    maxPoints = maxSize.text.toString().toIntOrNull()?.takeIf { it > 0 },
+                    inverted = inverted.isChecked, shading = shadings[shading.selectedItemPosition],
+                )))
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -612,6 +651,218 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---- Scanning a barcode ----
+
+    private fun scan() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.scan_title)
+            .setMessage(R.string.scan_message)
+            .setPositiveButton(R.string.scan_camera) { _, _ -> takePhoto() }
+            .setNeutralButton(R.string.scan_picture) { _, _ -> pickPicture() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** The camera app takes the photo, so no camera permission is needed. */
+    private fun takePhoto() {
+        val (_, uri) = LabelFileProvider.photoFile(this)
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri("", uri)
+        try {
+            startActivityForResult(intent, REQUEST_PHOTO)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.scan_no_camera, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun pickPicture() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        try {
+            startActivityForResult(intent, REQUEST_PICTURE)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.scan_no_picker, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val source = when (requestCode) {
+            REQUEST_PHOTO -> File(File(cacheDir, LabelFileProvider.SCAN_FOLDER), "photo.jpg")
+                .takeIf { it.length() > 0 }?.let { ImageDecoder.createSource(it) }
+            REQUEST_PICTURE -> data?.data?.let { ImageDecoder.createSource(contentResolver, it) }
+            else -> return
+        } ?: return
+        readCodes(source)
+    }
+
+    /** Finds the barcodes in a picture, away from the screen, then offers them. */
+    private fun readCodes(source: ImageDecoder.Source) {
+        val status = findViewById<TextView>(R.id.status)
+        status.setText(R.string.scanning)
+        worker.execute {
+            val result = runCatching {
+                val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width
+                    val h = info.size.height
+                    val longest = maxOf(w, h)
+                    // Big enough for a small code, small enough to read quickly.
+                    if (longest > SCAN_PIXELS) decoder.setTargetSize(w * SCAN_PIXELS / longest, h * SCAN_PIXELS / longest)
+                }.copy(Bitmap.Config.ARGB_8888, false)
+                val px = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(px, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                Scanner.scan(bitmap.width, bitmap.height, px)
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                status.text = ""
+                result.onSuccess { codes ->
+                    when (codes.size) {
+                        0 -> AlertDialog.Builder(this)
+                            .setTitle(R.string.scan_none_title)
+                            .setMessage(R.string.scan_none)
+                            .setPositiveButton(R.string.scan_again) { _, _ -> scan() }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                        1 -> addScanned(codes.single())
+                        else -> AlertDialog.Builder(this)
+                            .setTitle(R.string.scan_which)
+                            .setItems(codes.map { "${it.formatName}: ${it.text.lineSequence().first()}" }.toTypedArray()) { _, i -> addScanned(codes[i]) }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                }.onFailure { status.text = getString(R.string.scan_failed, it.message ?: it.toString()) }
+            }
+        }
+    }
+
+    private fun addScanned(code: ScannedCode) {
+        if (code.converted) {
+            Toast.makeText(this, getString(R.string.scan_converted, code.formatName, code.labelType.label), Toast.LENGTH_LONG).show()
+        }
+        add(newBarcode(code.labelType).copy(data = code.text), edit = true)
+    }
+
+    // ---- Templates ----
+
+    private fun saveTemplate() {
+        val name = EditText(this).apply {
+            hint = getString(R.string.template_name)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.save_template_title)
+            .setView(column(name, TextView(this).apply { setText(R.string.save_template_note) }))
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val n = name.text.toString().trim()
+            if (n.isEmpty()) {
+                name.error = getString(R.string.template_name_needed)
+                return@setOnClickListener
+            }
+            fun save() {
+                templates.save(n, design)
+                Toast.makeText(this, getString(R.string.template_saved, n), Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            val taken = templates.find(n)
+            if (taken == null) return@setOnClickListener save()
+            AlertDialog.Builder(this)
+                .setMessage(getString(R.string.template_replace, taken.name))
+                .setPositiveButton(R.string.replace) { _, _ -> save() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    /** The saved templates, after a blank label and the example to start from. */
+    private fun openTemplate() {
+        val saved = templates.list()
+        val starters = listOf(getString(R.string.template_blank), getString(R.string.template_example))
+        val names = starters + saved.map { getString(R.string.template_item, it.name, it.design.size.label) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.templates_title)
+            .setItems(names.toTypedArray()) { _, i ->
+                val (name, d) = when (i) {
+                    0 -> starters[0] to Design(size = design.size)
+                    1 -> starters[1] to Design.sample(design.size)
+                    else -> saved[i - 2].name to saved[i - 2].design
+                }
+                confirmReplace(name, d)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        if (saved.isNotEmpty()) {
+            dialog.setOnShowListener {
+                dialog.listView.setOnItemLongClickListener { _, _, i, _ ->
+                    if (i < 2) return@setOnItemLongClickListener false
+                    dialog.dismiss()
+                    manageTemplate(saved[i - 2])
+                    true
+                }
+            }
+        }
+        dialog.show()
+        if (saved.isNotEmpty()) Toast.makeText(this, R.string.template_long_press, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Opening a template replaces the label being worked on, so ask first. */
+    private fun confirmReplace(name: String, d: Design) {
+        val open = {
+            store.undoNumbering = null
+            findViewById<View>(R.id.undo_row).visibility = View.GONE
+            labelView.selectedId = null
+            // Laid out for the printer chosen now, not the one it was saved with.
+            update(d.copy(dpi = choice.dpi))
+        }
+        if (design.elements.isEmpty()) return open()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.template_open_title, name))
+            .setMessage(R.string.template_open_message)
+            .setPositiveButton(R.string.open) { _, _ -> open() }
+            .setNeutralButton(R.string.save_first) { _, _ -> saveTemplate() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun manageTemplate(t: SavedTemplate) {
+        AlertDialog.Builder(this)
+            .setTitle(t.name)
+            .setItems(arrayOf(getString(R.string.rename), getString(R.string.delete))) { _, i ->
+                if (i == 0) renameTemplate(t)
+                else AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.template_delete, t.name))
+                    .setPositiveButton(R.string.delete) { _, _ -> templates.delete(t.id); openTemplate() }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> openTemplate() }
+                    .show()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> openTemplate() }
+            .show()
+    }
+
+    private fun renameTemplate(t: SavedTemplate) {
+        val name = EditText(this).apply { setText(t.name); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.rename)
+            .setView(column(name))
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> openTemplate() }
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val n = name.text.toString().trim()
+            when {
+                n.isEmpty() -> name.error = getString(R.string.template_name_needed)
+                !templates.rename(t.id, n) -> name.error = getString(R.string.template_name_taken)
+                else -> { dialog.dismiss(); openTemplate() }
+            }
+        }
+    }
+
     // ---- Numbering ----
 
     private fun editNumbering() {
@@ -723,11 +974,22 @@ class MainActivity : Activity() {
         views.forEach { addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
     }
 
+    private fun <T> spinner(items: List<T>, selected: Int) = Spinner(this).apply {
+        adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, items)
+        setSelection(selected.coerceAtLeast(0))
+    }
+
     private fun button(id: Int, onClick: () -> Unit) = findViewById<Button>(id).setOnClickListener { onClick() }
 
     companion object {
         private const val ALIGN_ID = 0x7f0a1000
         private const val ERROR_COLOR = 0xFFC62828.toInt()
+        private const val MENU_OPEN_TEMPLATE = 0x75801
+        private const val MENU_SAVE_TEMPLATE = 0x75802
+        private const val REQUEST_PHOTO = 1
+        private const val REQUEST_PICTURE = 2
+        /** The longest side a picture is read at. */
+        private const val SCAN_PIXELS = 2400
 
         val EMOJI = listOf(
             "📦", "⚠️", "🔧", "🔨", "⚡", "🔥", "❄️", "☂️", "🍷", "⬆️", "➡️", "✅",

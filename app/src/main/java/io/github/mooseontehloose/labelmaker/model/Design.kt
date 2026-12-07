@@ -15,6 +15,34 @@ data class Box(val x: Int, val y: Int, val w: Int, val h: Int) {
 
 enum class Align { LEFT, CENTER, RIGHT }
 
+/** The typeface text is set in. */
+enum class Font(val family: String, val label: String) {
+    SANS("sans-serif", "Sans serif"),
+    SERIF("serif", "Serif"),
+    MONO("monospace", "Monospace"),
+    CONDENSED("sans-serif-condensed", "Condensed"),
+    ;
+
+    override fun toString() = label
+}
+
+/**
+ * How colours (emoji, mostly) are turned into black. The printer prints
+ * black dots only, so a colour is printed as a pattern of dots: a light
+ * one, such as a yellow star, comes out faint.
+ */
+enum class Shading(val label: String) {
+    /** Shades of black, as light or dark as the colours are. */
+    AS_DRAWN("Shades of black, as drawn"),
+    /** Every colour twice as dark, so light emoji still show. */
+    DARKER("Darker shades"),
+    /** All black: an outline filled in. */
+    SOLID("Solid black"),
+    ;
+
+    override fun toString() = label
+}
+
 /** One thing on a label. Text may hold [Template] fields such as `{n}`. */
 sealed class Element {
     abstract val id: String
@@ -28,6 +56,15 @@ sealed class Element {
         val text: String,
         val bold: Boolean = false,
         val align: Align = Align.CENTER,
+        val font: Font = Font.SANS,
+        val italic: Boolean = false,
+        /** Turned clockwise: 0, 90, 180 or 270 degrees. */
+        val rotation: Int = 0,
+        /** The largest the text may be, in points; null to fill the box. */
+        val maxPoints: Int? = null,
+        /** White text on a black box. */
+        val inverted: Boolean = false,
+        val shading: Shading = Shading.AS_DRAWN,
     ) : Element() {
         override fun moved(box: Box) = copy(box = box)
     }
@@ -110,11 +147,19 @@ data class Design(
             )
         }
 
+        /** The turns text can have. */
+        val ROTATIONS = listOf(0, 90, 180, 270)
+
+        private inline fun <reified T : Enum<T>> enumOr(o: JSONObject, key: String, default: T): T =
+            runCatching { enumValueOf<T>(o.getString(key)) }.getOrDefault(default)
+
         private fun boxJson(b: Box) = JSONObject().put("x", b.x).put("y", b.y).put("w", b.w).put("h", b.h)
         private fun boxFrom(o: JSONObject) = Box(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
 
         private fun elementJson(e: Element): JSONObject = when (e) {
             is Element.Text -> JSONObject().put("kind", "text").put("text", e.text).put("bold", e.bold).put("align", e.align.name)
+                .put("font", e.font.name).put("italic", e.italic).put("rotation", e.rotation)
+                .put("maxPoints", e.maxPoints ?: JSONObject.NULL).put("inverted", e.inverted).put("shading", e.shading.name)
             is Element.Barcode -> JSONObject().put("kind", "barcode").put("type", e.type.name).put("data", e.data).put("showText", e.showText).put("ec", e.errorCorrection.name)
         }.put("id", e.id).put("box", boxJson(e.box))
 
@@ -123,8 +168,16 @@ data class Design(
             val id = o.getString("id")
             val box = boxFrom(o.getJSONObject("box"))
             return when (o.getString("kind")) {
-                "text" -> Element.Text(id, box, o.getString("text"), o.optBoolean("bold"),
-                    runCatching { Align.valueOf(o.getString("align")) }.getOrDefault(Align.CENTER))
+                "text" -> Element.Text(
+                    id, box, o.getString("text"), o.optBoolean("bold"),
+                    enumOr(o, "align", Align.CENTER),
+                    font = enumOr(o, "font", Font.SANS),
+                    italic = o.optBoolean("italic"),
+                    rotation = o.optInt("rotation").takeIf { it in ROTATIONS } ?: 0,
+                    maxPoints = if (o.isNull("maxPoints")) null else o.optInt("maxPoints").takeIf { it > 0 },
+                    inverted = o.optBoolean("inverted"),
+                    shading = enumOr(o, "shading", Shading.AS_DRAWN),
+                )
                 "barcode" -> runCatching { BarcodeType.valueOf(o.getString("type")) }.getOrNull()?.let {
                     // Designs saved before this was chosen used ZXing's default, Low.
                     val ec = runCatching { QrErrorCorrection.valueOf(o.optString("ec", "L")) }.getOrDefault(QrErrorCorrection.M)
@@ -134,4 +187,23 @@ data class Design(
             }
         }
     }
+}
+
+/**
+ * One pixel of text drawn on a transparent background (ARGB, not
+ * premultiplied) as the opaque grey it's printed as: on white, or the
+ * other way round on black when [inverted].
+ */
+fun shadePixel(argb: Int, shading: Shading, inverted: Boolean): Int {
+    var a = (argb ushr 24) / 255f
+    var lum = (0.299f * (argb shr 16 and 0xFF) + 0.587f * (argb shr 8 and 0xFF) + 0.114f * (argb and 0xFF)) / 255f
+    when (shading) {
+        Shading.AS_DRAWN -> {}
+        Shading.DARKER -> lum *= 0.5f
+        Shading.SOLID -> { a = if (a >= 0.5f) 1f else 0f; lum = 0f }
+    }
+    var v = 1f - a * (1f - lum)
+    if (inverted) v = 1f - v
+    val g = (v * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (g shl 16) or (g shl 8) or g
 }

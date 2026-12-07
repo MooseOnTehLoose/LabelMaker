@@ -1,14 +1,19 @@
 package io.github.mooseontehloose.labelmaker.render
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import com.google.zxing.WriterException
 import io.github.mooseontehloose.labelmaker.barcode.Barcodes
 import io.github.mooseontehloose.labelmaker.model.Align
 import io.github.mooseontehloose.labelmaker.model.Design
 import io.github.mooseontehloose.labelmaker.model.Element
+import io.github.mooseontehloose.labelmaker.model.Shading
+import io.github.mooseontehloose.labelmaker.model.shadePixel
 import io.github.mooseontehloose.labelmaker.model.Template
 import java.time.LocalDate
 import kotlin.math.floor
@@ -40,7 +45,7 @@ object LabelPainter {
         for (e in design.elements) {
             val problem = when (e) {
                 is Element.Text -> {
-                    drawText(canvas, e, Template.fill(e.text, design.numbering, index, today), unitsPerMil)
+                    drawText(canvas, e, Template.fill(e.text, design.numbering, index, today), unitsPerMil, design.dpi)
                     null
                 }
                 is Element.Barcode -> drawBarcode(
@@ -63,27 +68,135 @@ object LabelPainter {
         paint.textSize = 100f * min(w / widest, h / (lineHeight * lines.size))
     }
 
-    fun drawText(canvas: Canvas, e: Element.Text, text: String, u: Float) {
+    fun drawText(canvas: Canvas, e: Element.Text, text: String, u: Float, dpi: Int) {
         val lines = text.split('\n')
-        if (lines.all { it.isBlank() }) return
-        val paint = Paint(black).apply { typeface = if (e.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }
-        val w = e.box.w * u
-        val h = e.box.h * u
-        fit(paint, lines, w, h)
+        if (lines.all { it.isBlank() } && !e.inverted) return
+        if (e.shading != Shading.AS_DRAWN) return drawShaded(canvas, e, lines, u, dpi)
+        val l = e.box.x * u
+        val t = e.box.y * u
+        if (e.inverted) canvas.drawRect(l, t, e.box.right * u, e.box.bottom * u, black)
+        canvas.save()
+        canvas.translate(l, t)
+        layOut(canvas, e, lines, e.box.w * u, e.box.h * u, u, if (e.inverted) Color.WHITE else Color.BLACK)
+        canvas.restore()
+    }
+
+    /**
+     * Sets [lines] in a [w] x [h] box with its top left at the origin,
+     * turned as [e] says, as large as fits (or [Element.Text.maxPoints]).
+     */
+    private fun layOut(canvas: Canvas, e: Element.Text, lines: List<String>, w: Float, h: Float, u: Float, color: Int) {
+        val style = when {
+            e.bold && e.italic -> Typeface.BOLD_ITALIC
+            e.bold -> Typeface.BOLD
+            e.italic -> Typeface.ITALIC
+            else -> Typeface.NORMAL
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            typeface = Typeface.create(e.font.family, style)
+        }
+        // Turned a quarter, the text runs along the box's height.
+        val sideways = e.rotation == 90 || e.rotation == 270
+        val tw = if (sideways) h else w
+        val th = if (sideways) w else h
+        when (e.rotation) {
+            90 -> { canvas.translate(w, 0f); canvas.rotate(90f) }
+            180 -> { canvas.translate(w, h); canvas.rotate(180f) }
+            270 -> { canvas.translate(0f, h); canvas.rotate(270f) }
+        }
+        fit(paint, lines, tw, th)
+        e.maxPoints?.let { paint.textSize = min(paint.textSize, it * MILS_PER_POINT * u) }
         val fm = paint.fontMetrics
         val lineHeight = fm.descent - fm.ascent
-        var baseline = e.box.y * u + (h - lineHeight * lines.size) / 2 - fm.ascent
+        var baseline = (th - lineHeight * lines.size) / 2 - fm.ascent
         for (line in lines) {
             val lw = paint.measureText(line)
-            val x = e.box.x * u + when (e.align) {
+            val x = when (e.align) {
                 Align.LEFT -> 0f
-                Align.CENTER -> (w - lw) / 2
-                Align.RIGHT -> w - lw
+                Align.CENTER -> (tw - lw) / 2
+                Align.RIGHT -> tw - lw
             }
             canvas.drawText(line, x, baseline, paint)
             baseline += lineHeight
         }
     }
+
+    /**
+     * Text whose colours are darkened, drawn as the printer will print it:
+     * in whole dots of its resolution, then placed on the dot grid.
+     */
+    private fun drawShaded(canvas: Canvas, e: Element.Text, lines: List<String>, u: Float, dpi: Int) {
+        val bx = kotlin.math.ceil(e.box.x * dpi / 1000.0).toInt()
+        val by = kotlin.math.ceil(e.box.y * dpi / 1000.0).toInt()
+        val bw = floor(e.box.right * dpi / 1000.0).toInt() - bx
+        val bh = floor(e.box.bottom * dpi / 1000.0).toInt() - by
+        if (bw < 1 || bh < 1) return
+        val key = ShadedKey(lines, e.copy(id = "", box = e.box.copy(x = 0, y = 0)), bw, bh, dpi)
+        val drawn = synchronized(shadedCache) { shadedCache[key] } ?: shade(e, lines, bw, bh, dpi).let {
+            if (e.shading == Shading.SOLID) blackRuns(it) else it
+        }.also { synchronized(shadedCache) { shadedCache[key] = it } }
+        val dot = u * 1000f / dpi
+        when (drawn) {
+            is Bitmap -> canvas.drawBitmap(drawn, null, RectF(bx * dot, by * dot, (bx + bw) * dot, (by + bh) * dot), unsmoothed)
+            is Path -> {
+                canvas.save()
+                canvas.translate(bx * dot, by * dot)
+                canvas.scale(dot, dot)
+                canvas.drawPath(drawn, unsmoothed)
+                canvas.restore()
+            }
+        }
+    }
+
+    /**
+     * The black dots of a black and white bitmap as rectangles, a row's run
+     * at a time, so a PDF draws them sharp, as it does barcodes; a picture
+     * in a PDF is smoothed at its edges when it's printed.
+     */
+    private fun blackRuns(bitmap: Bitmap): Path {
+        val w = bitmap.width
+        val px = IntArray(w)
+        val path = Path()
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(px, 0, w, 0, y, w, 1)
+            var x = 0
+            while (x < w) {
+                if (px[x] and 0xFF < 128) {
+                    var end = x
+                    while (end < w && px[end] and 0xFF < 128) end++
+                    path.addRect(x.toFloat(), y.toFloat(), end.toFloat(), (y + 1).toFloat(), Path.Direction.CW)
+                    x = end
+                } else {
+                    x++
+                }
+            }
+        }
+        return path
+    }
+
+    private fun shade(e: Element.Text, lines: List<String>, w: Int, h: Int, dpi: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        layOut(Canvas(bitmap), e, lines, w.toFloat(), h.toFloat(), dpi / 1000f, Color.BLACK)
+        val px = IntArray(w * h)
+        bitmap.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) px[i] = shadePixel(px[i], e.shading, e.inverted)
+        bitmap.setPixels(px, 0, w, 0, 0, w, h)
+        return bitmap
+    }
+
+    /** Dots stay sharp: one bitmap pixel is one printer dot. */
+    private val unsmoothed = Paint().apply { isFilterBitmap = false; color = Color.BLACK }
+
+    private data class ShadedKey(val lines: List<String>, val e: Element.Text, val w: Int, val h: Int, val dpi: Int)
+
+    /** The last few shaded elements, as the editor draws them again on every move. */
+    private val shadedCache = object : LinkedHashMap<ShadedKey, Any>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ShadedKey, Any>?) = size > 24
+    }
+
+    /** A point is 1/72 in. */
+    private const val MILS_PER_POINT = 1000f / 72f
 
     /** Draws the barcode, or a placeholder and returns why it can't be drawn. */
     fun drawBarcode(canvas: Canvas, e: Element.Barcode, data: String, u: Float, dpi: Int): String? {
