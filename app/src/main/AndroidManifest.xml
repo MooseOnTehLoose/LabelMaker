@@ -4,7 +4,7 @@
     <!-- Only to look on GitHub for a newer release -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- To see ZPL Label Print's saved printers, and to send it labels -->
+    <!-- To see Label Printer's saved printers, and to send it labels -->
     <queries>
         <package android:name="io.github.mooseontehloose.zplprint" />
     </queries>
@@ -30,7 +30,7 @@
             android:label="@string/library_title"
             android:parentActivityName=".MainActivity" />
 
-        <!-- Lends finished label PDFs to ZPL Label Print (or a share target) -->
+        <!-- Lends finished label PDFs to Label Printer (or a share target) -->
         <provider
             android:name=".LabelFileProvider"
             android:authorities="io.github.mooseontehloose.labelmaker.files"

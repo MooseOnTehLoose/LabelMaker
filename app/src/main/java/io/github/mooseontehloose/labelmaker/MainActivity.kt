@@ -62,7 +62,7 @@ class MainActivity : Activity() {
     private lateinit var labelView: LabelView
     private var design = Design()
     private val worker = Executors.newSingleThreadExecutor()
-    /** ZPL Label Print's saved printers, or null if it isn't installed. */
+    /** Label Printer's saved printers, or null if it isn't installed. */
     private var printers: List<Printer>? = null
     private var choice: PrinterChoice = PrinterChoice.Manual(203)
     private var choices: List<PrinterChoice> = emptyList()
@@ -144,7 +144,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // The printers may have changed in ZPL Label Print.
+        // The printers may have changed in Label Printer.
         design = store.load()
         // The library label being edited, unless it's been deleted.
         linked = store.libraryId?.let { templates.get(it) }
@@ -217,7 +217,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Back from ZPL Label Print: if it printed the labels, the next run starts
+     * Back from Label Printer: if it printed the labels, the next run starts
      * after these numbers, which can be undone. One that doesn't say whether
      * it printed (an older version) is taken to have printed them.
      */
@@ -334,7 +334,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Reads ZPL Label Print's printers and settles which one labels are for. */
+    /** Reads Label Printer's printers and settles which one labels are for. */
     private fun loadPrinters() {
         printers = PrinterApp.printers(this)
         choices = PrinterChoice.options(printers)
@@ -688,7 +688,7 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        // Cancelled or not, ZPL Label Print says how many it printed (or, before
+        // Cancelled or not, Label Printer says how many it printed (or, before
         // it said, nothing at all).
         if (requestCode == REQUEST_PRINT) return printed(data)
         if (resultCode != RESULT_OK) return

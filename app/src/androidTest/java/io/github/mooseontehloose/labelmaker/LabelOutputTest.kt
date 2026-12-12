@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Makes label PDFs, renders their pages the way ZPL Label Print does
+ * Makes label PDFs, renders their pages the way Label Printer does
  * (page scaled to the label's dots, not trimmed or turned), and scans the
  * barcodes back.
  */
