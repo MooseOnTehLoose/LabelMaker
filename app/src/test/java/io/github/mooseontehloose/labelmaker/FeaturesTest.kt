@@ -111,6 +111,47 @@ class TemplateStoreTest {
     }
 
     @Test
+    fun aSavedLabelIsUpdatedInPlaceAndKeepsItsName() {
+        var clock = 1000L
+        val store = TemplateStore(folder.newFolder("templates")) { clock }
+        val t = store.save("Bins", Design())
+        assertEquals(1000L, t.modified)
+        clock = 2000L
+        val sample = Design.sample()
+        val updated = store.update(t.id, sample)!!
+        assertEquals(t.id, updated.id)
+        assertEquals("Bins", updated.name)
+        assertEquals(2000L, store.get(t.id)!!.modified)
+        assertEquals(sample, store.get(t.id)!!.design)
+        store.delete(t.id)
+        assertNull(store.get(t.id))
+        assertNull(store.update(t.id, sample))
+        assertNull(store.get("../../etc"))
+    }
+
+    @Test
+    fun copiesGetTheNextFreeNumber() {
+        val store = TemplateStore(folder.newFolder("templates"))
+        val a = store.save("Shelf", Design.sample())
+        val b = store.duplicate(a.id)!!
+        assertEquals("Shelf (2)", b.name)
+        assertEquals(a.design, b.design)
+        assertEquals("Shelf (3)", store.duplicate(b.id)!!.name)
+        assertEquals(listOf("Shelf", "Shelf (2)", "Shelf (3)"), store.list().map { it.name })
+    }
+
+    @Test
+    fun labelsSavedBeforeTimesWereKeptUseTheFileTime() {
+        val dir = folder.newFolder("templates")
+        val store = TemplateStore(dir) { 5000L }
+        val t = store.save("Old", Design())
+        val f = dir.resolve("${t.id}.json")
+        f.writeText(JSONObject(f.readText()).apply { remove("modified") }.toString())
+        f.setLastModified(123_000L)
+        assertEquals(123_000L, store.get(t.id)!!.modified)
+    }
+
+    @Test
     fun aDamagedFileIsSkipped() {
         val dir = folder.newFolder("templates")
         val store = TemplateStore(dir)

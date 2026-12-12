@@ -87,14 +87,56 @@ sealed class Element {
     }
 }
 
-/** A label design: its size, what's on it, and how its copies are numbered. */
+/**
+ * A label design: its size, what's on it, and how its copies are numbered.
+ * [size] is the labels as they're loaded in the printer; when [turned], the
+ * label is designed turned a quarter (a 4 x 2 in label designed 2 in wide
+ * and 4 in tall), and element boxes are on that turned label, [canvas].
+ */
 data class Design(
     val size: LabelSize = LabelSize.DEFAULT,
     val elements: List<Element> = emptyList(),
     val numbering: Numbering = Numbering(),
     /** The resolution barcodes are laid out for, so their bars are whole dots. */
     val dpi: Int = 203,
+    /** Designed turned a quarter from the way the labels come out of the printer. */
+    val turned: Boolean = false,
 ) {
+    /** The label as it's designed: [size], or [size] turned a quarter. */
+    val canvas: LabelSize get() = if (turned) size.turned() else size
+
+    /** Designed taller than it's wide. */
+    val portrait: Boolean get() = canvas.heightMils > canvas.widthMils
+
+    /**
+     * Designed [portrait] or landscape, everything on it scaled to match. A
+     * square label is never turned, as both ways round are the same.
+     */
+    fun oriented(portrait: Boolean): Design {
+        val square = size.widthMils == size.heightMils
+        val stockPortrait = size.heightMils > size.widthMils
+        return reshaped(size, turned = !square && portrait != stockPortrait)
+    }
+
+    /** On labels of [newSize], turned as before, everything on it scaled to match. */
+    fun resized(newSize: LabelSize): Design =
+        reshaped(newSize, turned = turned && newSize.widthMils != newSize.heightMils)
+
+    private fun reshaped(newSize: LabelSize, turned: Boolean): Design {
+        val from = canvas
+        val to = if (turned) newSize.turned() else newSize
+        val sx = to.widthMils.toDouble() / from.widthMils
+        val sy = to.heightMils.toDouble() / from.heightMils
+        val moved = if (from == to) elements else elements.map { e ->
+            val b = e.box
+            e.moved(Box(
+                (b.x * sx).toInt(), (b.y * sy).toInt(),
+                (b.w * sx).toInt().coerceAtLeast(MIN_ELEMENT), (b.h * sy).toInt().coerceAtLeast(MIN_ELEMENT),
+            ))
+        }
+        return copy(size = newSize, turned = turned, elements = moved)
+    }
+
     val usesNumber: Boolean
         get() = elements.any {
             when (it) {
@@ -106,12 +148,23 @@ data class Design(
     /** How many labels a print makes: one per number, or a single label if nothing is numbered. */
     val labelCount: Int get() = if (usesNumber) numbering.count else 1
 
+    /** What the first numbered line says on label [index], such as "A-0042", for summaries. */
+    fun numberedText(index: Int, today: java.time.LocalDate = java.time.LocalDate.now()): String {
+        val numbered = elements.firstNotNullOfOrNull {
+            when (it) {
+                is Element.Text -> it.text.takeIf(Template::usesNumber)
+                is Element.Barcode -> it.data.takeIf(Template::usesNumber)
+            }
+        } ?: Template.NUMBER
+        return Template.fill(numbered.lineSequence().first { Template.usesNumber(it) }, numbering, index, today)
+    }
+
     fun replace(e: Element) = copy(elements = elements.map { if (it.id == e.id) e else it })
     fun remove(id: String) = copy(elements = elements.filterNot { it.id == id })
 
     fun toJson(): JSONObject = JSONObject()
         .put("version", 1)
-        .put("width", size.widthMils).put("height", size.heightMils).put("dpi", dpi)
+        .put("width", size.widthMils).put("height", size.heightMils).put("dpi", dpi).put("turned", turned)
         .put("numbering", JSONObject()
             .put("start", numbering.start).put("step", numbering.step).put("count", numbering.count)
             .put("digits", numbering.digits).put("down", numbering.down).put("carryOn", numbering.carryOn))
@@ -139,6 +192,7 @@ data class Design(
             return Design(
                 size = LabelSize(o.getInt("width"), o.getInt("height")),
                 dpi = o.optInt("dpi", 203),
+                turned = o.optBoolean("turned"),
                 numbering = Numbering(
                     start = n.getLong("start"), step = n.getLong("step"), count = n.getInt("count"),
                     digits = n.getInt("digits"), down = n.getBoolean("down"), carryOn = n.optBoolean("carryOn", true),
@@ -146,6 +200,9 @@ data class Design(
                 elements = (0 until list.length()).mapNotNull { elementFrom(list.getJSONObject(it)) },
             )
         }
+
+        /** The smallest an element's box is made, in mils. */
+        const val MIN_ELEMENT = 100
 
         /** The turns text can have. */
         val ROTATIONS = listOf(0, 90, 180, 270)

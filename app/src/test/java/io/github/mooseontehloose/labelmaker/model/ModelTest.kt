@@ -177,3 +177,67 @@ class PlacementTest {
         assertNull(Placement.free(label, emptyList(), 12000, 500)) // too wide even at 40%
     }
 }
+
+class OrientationTest {
+    private val wide = Design.sample(LabelSize(4000, 2000))
+
+    @Test
+    fun turningALabelToPortraitSwapsItsSidesAndScalesWhatsOnIt() {
+        assertFalse(wide.portrait)
+        val tall = wide.oriented(portrait = true)
+        assertTrue(tall.turned)
+        assertTrue(tall.portrait)
+        // Still the labels loaded in the printer; designed the other way round.
+        assertEquals(LabelSize(4000, 2000), tall.size)
+        assertEquals(LabelSize(2000, 4000), tall.canvas)
+        val before = wide.elements.first().box
+        val after = tall.elements.first().box
+        assertEquals(before.x / 2, after.x)
+        assertEquals(before.y * 2, after.y)
+        tall.elements.forEach { e ->
+            assertTrue(e.box.right <= 2000 && e.box.bottom <= 4000)
+        }
+        assertEquals(wide.elements.map { it.id }, tall.elements.map { it.id })
+    }
+
+    @Test
+    fun choosingTheWayItAlreadyIsChangesNothing() {
+        assertEquals(wide, wide.oriented(portrait = false))
+        val shipping = Design.sample(LabelSize(4000, 6000))
+        assertTrue(shipping.portrait)
+        assertFalse(shipping.oriented(portrait = true).turned)
+        assertTrue(shipping.oriented(portrait = false).turned)
+        assertEquals(LabelSize(6000, 4000), shipping.oriented(portrait = false).canvas)
+    }
+
+    @Test
+    fun aSquareLabelIsNeverTurned() {
+        val square = Design.sample(LabelSize(2000, 2000))
+        assertFalse(square.oriented(portrait = true).turned)
+        // Turned on other labels, then made square: no longer turned.
+        assertFalse(wide.oriented(portrait = true).resized(LabelSize(2000, 2000)).turned)
+    }
+
+    @Test
+    fun aNewSizeKeepsTheLabelTurned() {
+        val tall = wide.oriented(portrait = true).resized(LabelSize(3000, 1000))
+        assertTrue(tall.turned)
+        assertEquals(LabelSize(1000, 3000), tall.canvas)
+        tall.elements.forEach { assertTrue(it.box.w >= Design.MIN_ELEMENT && it.box.right <= 1000 + Design.MIN_ELEMENT) }
+    }
+
+    @Test
+    fun turnedIsSavedAndOldDesignsArentTurned() {
+        val tall = wide.oriented(portrait = true)
+        assertEquals(tall, Design.fromJson(JSONObject(tall.toJson().toString())))
+        val old = tall.toJson().apply { remove("turned") }
+        assertFalse(Design.fromJson(old).turned)
+    }
+
+    @Test
+    fun theFirstNumberedLineIsFilledIn() {
+        assertEquals("A-0001", wide.numberedText(0))
+        assertEquals("A-0010", wide.numberedText(9))
+        assertEquals("1", Design().numberedText(0))
+    }
+}

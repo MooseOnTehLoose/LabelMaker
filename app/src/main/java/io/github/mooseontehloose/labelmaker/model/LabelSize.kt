@@ -6,6 +6,9 @@ import java.math.BigDecimal
 data class LabelSize(val widthMils: Int, val heightMils: Int) {
     val label: String get() = "${inches(widthMils)} × ${inches(heightMils)} in"
 
+    /** The same label turned a quarter: width and height swapped. */
+    fun turned() = LabelSize(heightMils, widthMils)
+
     /** Width and height in printer dots. */
     fun widthDots(dpi: Int) = dots(widthMils, dpi)
     fun heightDots(dpi: Int) = dots(heightMils, dpi)

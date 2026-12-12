@@ -25,6 +25,11 @@ class DesignStore(context: Context) {
         get() = prefs.getString("printer", null)
         set(v) = prefs.edit().putString("printer", v).apply()
 
+    /** The library label being edited (a [io.github.mooseontehloose.labelmaker.model.SavedTemplate] id), or null. */
+    var libraryId: String?
+        get() = prefs.getString("libraryId", null)
+        set(v) = prefs.edit().putString("libraryId", v).apply()
+
     /**
      * After a numbered print, the numbering it replaced, so the move on to
      * the next numbers can be undone (if the print was cancelled, say).

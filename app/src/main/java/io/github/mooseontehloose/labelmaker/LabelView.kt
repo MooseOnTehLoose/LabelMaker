@@ -77,7 +77,7 @@ class LabelView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private var top = 0f
 
     private fun layoutLabel() {
-        val size = design.size
+        val size = design.canvas
         scale = min((width - 2 * margin) / size.widthMils, (height - 2 * margin) / size.heightMils)
         left = (width - size.widthMils * scale) / 2
         top = (height - size.heightMils * scale) / 2
@@ -85,8 +85,8 @@ class LabelView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     override fun onDraw(canvas: Canvas) {
         layoutLabel()
-        val w = design.size.widthMils * scale
-        val h = design.size.heightMils * scale
+        val w = design.canvas.widthMils * scale
+        val h = design.canvas.heightMils * scale
         canvas.drawRect(left + 2 * density, top + 3 * density, left + w + 2 * density, top + h + 3 * density, shadowPaint)
         canvas.drawRect(left, top, left + w, top + h, labelPaint)
         canvas.save()
@@ -154,7 +154,7 @@ class LabelView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                 dragged = true
                 val dx = snap((event.x - downX) / scale)
                 val dy = snap((event.y - downY) / scale)
-                val size = design.size
+                val size = design.canvas
                 val moved = when (mode) {
                     Mode.MOVE -> Box(
                         (box.x + dx).coerceIn(0, max(0, size.widthMils - box.w)),
@@ -198,7 +198,7 @@ class LabelView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     companion object {
         const val SNAP = 25
-        const val MIN_SIZE = 100
+        const val MIN_SIZE = Design.MIN_ELEMENT
         const val ACCENT = 0xFF1F4FD1.toInt()
 
     }
