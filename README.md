@@ -52,8 +52,9 @@ through ZPL Label Print:
   the next print doesn't repeat numbers.
 - **Numbered series**: put `{n}` in any text or barcode (`A-{n}`), then
   choose the first number, how many labels, the step and the digits
-  (`0042`), counting up or down. After printing, the next series carries on
-  from the last number, which you can undo. `{date}` prints today's date.
+  (`0042`), counting up or down. Once ZPL Label Print has printed them, the
+  next series carries on from the last number, which you can undo; cancel
+  the print and the numbers stay as they were. `{date}` prints today's date.
 - **Arranging**: new things go in free space on the label (made smaller
   if need be), lined up with what's there. Tap to select, drag to move,
   drag the corner to resize, tap again to edit.
