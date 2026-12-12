@@ -31,7 +31,7 @@ object PrinterApp {
 
     /**
      * How many labels Label Printer printed, from the result it returns,
-     * or null if it didn't say (versions before 0.1.0-beta.6 don't).
+     * or null if it didn't say (versions before 0.1.0-beta.7 don't).
      */
     fun printed(result: Intent?): Int? =
         result?.takeIf { it.hasExtra(EXTRA_PRINTED) }?.getIntExtra(EXTRA_PRINTED, 0)

@@ -81,7 +81,7 @@ one page per label at exactly the label's size, and hands it to Label
 Printer, which previews, checks the printer and prints. Label Maker reads
 Label Printer's saved printers (names, resolutions and label sizes) to
 lay labels out for the chosen one. You need Label Printer 0.1.0-beta.4
-or later (versions before 0.1.0-beta.6 are called ZPL Label Print). The
+or later (versions before 0.1.0-beta.7 are called ZPL Label Print). The
 two apps are separate because Label Maker will do much more than
 printing.
 
