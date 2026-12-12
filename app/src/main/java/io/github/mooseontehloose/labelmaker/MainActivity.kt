@@ -101,6 +101,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = DesignStore(this)
+        // Loaded now, not only in onResume: views put back after the screen is
+        // rebuilt (dark mode switched, say) call their listeners before then.
+        design = store.load()
         templates = TemplateStore(File(filesDir, "templates"))
         emoji = EmojiPicker(this, worker)
         updates = UpdateCheck(this, "MooseOnTehLoose/LabelMaker")
@@ -114,7 +117,8 @@ class MainActivity : Activity() {
 
         bindSizes()
         findViewById<RadioGroup>(R.id.orientation).setOnCheckedChangeListener { _, id ->
-            if (!binding) update(design.oriented(portrait = id == R.id.portrait))
+            val portrait = id == R.id.portrait
+            if (!binding && portrait != design.portrait) update(design.oriented(portrait))
         }
         bindPrinters()
         button(R.id.use_printer_size) { (choice as? PrinterChoice.Saved)?.let { resize(it.printer.labelSize) } }
@@ -198,7 +202,7 @@ class MainActivity : Activity() {
     private fun print(pdf: Uri) {
         try {
             // Print on the printer the labels were laid out for, if one was chosen.
-            startActivity(PrinterApp.printIntent(pdf, design.size, (choice as? PrinterChoice.Saved)?.printer?.id))
+            startActivityForResult(PrinterApp.printIntent(pdf, design.size, (choice as? PrinterChoice.Saved)?.printer?.id), REQUEST_PRINT)
         } catch (e: ActivityNotFoundException) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.printer_app_missing_title)
@@ -209,9 +213,19 @@ class MainActivity : Activity() {
                 .setNeutralButton(R.string.share_pdf) { _, _ -> startActivity(PrinterApp.shareIntent(pdf)) }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
-            return
         }
-        // Handed over: the next run starts after these numbers, which can be undone.
+    }
+
+    /**
+     * Back from ZPL Label Print: if it printed the labels, the next run starts
+     * after these numbers, which can be undone. One that doesn't say whether
+     * it printed (an older version) is taken to have printed them.
+     */
+    private fun printed(result: Intent?) {
+        if (PrinterApp.printed(result) == 0) return
+        // The design printed, as saved; this may be a new screen, after the phone ran low on memory.
+        design = store.load()
+        linked = store.libraryId?.let { templates.get(it) }
         if (design.usesNumber && design.numbering.carryOn) {
             store.undoNumbering = design.numbering
             val next = design.numbering.next()
@@ -674,6 +688,9 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        // Cancelled or not, ZPL Label Print says how many it printed (or, before
+        // it said, nothing at all).
+        if (requestCode == REQUEST_PRINT) return printed(data)
         if (resultCode != RESULT_OK) return
         if (requestCode == REQUEST_LIBRARY) return fromLibrary(data ?: return)
         val source = when (requestCode) {
@@ -967,6 +984,7 @@ class MainActivity : Activity() {
         private const val REQUEST_PHOTO = 1
         private const val REQUEST_PICTURE = 2
         private const val REQUEST_LIBRARY = 3
+        private const val REQUEST_PRINT = 4
         /** The longest side a picture is read at. */
         private const val SCAN_PIXELS = 2400
     }

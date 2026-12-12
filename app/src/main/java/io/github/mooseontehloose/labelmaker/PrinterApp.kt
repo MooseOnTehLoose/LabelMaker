@@ -16,6 +16,7 @@ object PrinterApp {
     private const val EXTRA_WIDTH_MILS = "io.github.mooseontehloose.zplprint.extra.WIDTH_MILS"
     private const val EXTRA_HEIGHT_MILS = "io.github.mooseontehloose.zplprint.extra.HEIGHT_MILS"
     private const val EXTRA_PRINTER_ID = "io.github.mooseontehloose.zplprint.extra.PRINTER_ID"
+    private const val EXTRA_PRINTED = "io.github.mooseontehloose.zplprint.extra.PRINTED"
     /** ZPL Label Print's saved printers: see PrintersProvider there. */
     private val PRINTERS: Uri = Uri.parse("content://io.github.mooseontehloose.zplprint.printers/printers")
     const val RELEASES = "https://github.com/MooseOnTehLoose/ZplLabelPrint/releases"
@@ -27,6 +28,13 @@ object PrinterApp {
         .putExtra(EXTRA_HEIGHT_MILS, size.heightMils)
         .apply { if (printerId != null) putExtra(EXTRA_PRINTER_ID, printerId) }
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+    /**
+     * How many labels ZPL Label Print printed, from the result it returns,
+     * or null if it didn't say (versions before 0.1.0-beta.6 don't).
+     */
+    fun printed(result: Intent?): Int? =
+        result?.takeIf { it.hasExtra(EXTRA_PRINTED) }?.getIntExtra(EXTRA_PRINTED, 0)
 
     /**
      * The printers saved in ZPL Label Print, default first, or null if it

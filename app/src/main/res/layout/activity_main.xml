@@ -42,6 +42,7 @@
 
             <RadioButton
                 android:id="@+id/landscape"
+                android:saveEnabled="false"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -50,6 +51,7 @@
 
             <RadioButton
                 android:id="@+id/portrait"
+                android:saveEnabled="false"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
