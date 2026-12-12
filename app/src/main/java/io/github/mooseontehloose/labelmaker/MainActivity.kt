@@ -15,7 +15,6 @@ import android.view.MenuItem
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
@@ -23,7 +22,6 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.GridView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -73,17 +71,29 @@ class MainActivity : Activity() {
 
     private lateinit var updates: UpdateCheck
     private lateinit var templates: TemplateStore
+    private lateinit var emoji: EmojiPicker
+    /** The library label being edited, as it was last saved there, or null for a label not in the library. */
+    private var linked: SavedTemplate? = null
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(Menu.NONE, MENU_OPEN_TEMPLATE, 1, R.string.open_template)
-        menu.add(Menu.NONE, MENU_SAVE_TEMPLATE, 2, R.string.save_template)
+        menu.add(Menu.NONE, MENU_LIBRARY, 1, R.string.library).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        menu.add(Menu.NONE, MENU_SAVE, 2, R.string.save).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        menu.add(Menu.NONE, MENU_SAVE_AS, 3, R.string.save_as_new)
         updates.addTo(menu)
         return true
     }
 
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        // A label from the library is saved back to it; Save as new keeps a copy instead.
+        menu.findItem(MENU_SAVE)?.isEnabled = linked == null || changed()
+        menu.findItem(MENU_SAVE_AS)?.isVisible = linked != null
+        return super.onPrepareOptionsMenu(menu)
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        MENU_OPEN_TEMPLATE -> { openTemplate(); true }
-        MENU_SAVE_TEMPLATE -> { saveTemplate(); true }
+        MENU_LIBRARY -> { openLibrary(); true }
+        MENU_SAVE -> { saveToLibrary(); true }
+        MENU_SAVE_AS -> { saveAs(); true }
         else -> updates.onItem(item) || super.onOptionsItemSelected(item)
     }
 
@@ -92,6 +102,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         store = DesignStore(this)
         templates = TemplateStore(File(filesDir, "templates"))
+        emoji = EmojiPicker(this, worker)
         updates = UpdateCheck(this, "MooseOnTehLoose/LabelMaker")
         // Opened from the launcher, not to print something: see if there's a newer release.
         if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN) updates.checkIfDue()
@@ -102,6 +113,9 @@ class MainActivity : Activity() {
         labelView.onEdit = { editElement(it) }
 
         bindSizes()
+        findViewById<RadioGroup>(R.id.orientation).setOnCheckedChangeListener { _, id ->
+            if (!binding) update(design.oriented(portrait = id == R.id.portrait))
+        }
         bindPrinters()
         button(R.id.use_printer_size) { (choice as? PrinterChoice.Saved)?.let { resize(it.printer.labelSize) } }
         button(R.id.edit_element) { selected()?.let { editElement(it) } }
@@ -109,7 +123,7 @@ class MainActivity : Activity() {
         button(R.id.add_text) { add(newText(getString(R.string.new_text)), edit = true) }
         button(R.id.add_barcode) { add(newBarcode(BarcodeType.CODE_128), edit = true) }
         button(R.id.add_qr) { add(newBarcode(BarcodeType.QR_CODE), edit = true) }
-        button(R.id.add_emoji) { pickEmoji { add(newText(it, square = true)) } }
+        button(R.id.add_emoji) { emoji.show { add(newText(it, square = true)) } }
         button(R.id.add_number) { add(newText(Template.NUMBER, bold = true)) }
         button(R.id.add_date) { add(newText(Template.DATE)) }
         button(R.id.scan) { scan() }
@@ -128,11 +142,14 @@ class MainActivity : Activity() {
         super.onResume()
         // The printers may have changed in ZPL Label Print.
         design = store.load()
+        // The library label being edited, unless it's been deleted.
+        linked = store.libraryId?.let { templates.get(it) }
+        if (linked == null) store.libraryId = null
         loadPrinters()
         show(design)
         val undo = store.undoNumbering
         findViewById<View>(R.id.undo_row).visibility = if (undo != null) View.VISIBLE else View.GONE
-        if (undo != null) findViewById<TextView>(R.id.undo_text).text = getString(R.string.carried_on, labelText(design, 0))
+        if (undo != null) findViewById<TextView>(R.id.undo_text).text = getString(R.string.carried_on, design.numberedText(0))
     }
 
     // ---- Printing ----
@@ -197,7 +214,10 @@ class MainActivity : Activity() {
         // Handed over: the next run starts after these numbers, which can be undone.
         if (design.usesNumber && design.numbering.carryOn) {
             store.undoNumbering = design.numbering
-            store.save(design.copy(numbering = design.numbering.next()))
+            val next = design.numbering.next()
+            store.save(design.copy(numbering = next))
+            // The library label carries on too, so printing it again doesn't repeat numbers.
+            linked = linked?.let { templates.update(it.id, it.design.copy(numbering = next)) }
         }
     }
 
@@ -212,6 +232,7 @@ class MainActivity : Activity() {
     private fun show(d: Design) {
         design = d
         labelView.design = d
+        actionBar?.subtitle = linked?.let { if (changed()) getString(R.string.editing_changed, it.name) else it.name }
         binding = true
         val sizes = findViewById<Spinner>(R.id.label_size)
         val common = LabelSize.COMMON.indexOf(d.size)
@@ -227,6 +248,13 @@ class MainActivity : Activity() {
         }
         sizes.setSelection(if (common < 0) LabelSize.COMMON.size else common)
         findViewById<Spinner>(R.id.printer).setSelection(choices.indexOf(choice).coerceAtLeast(0))
+        // A square label is the same either way round.
+        val orientation = findViewById<RadioGroup>(R.id.orientation)
+        orientation.visibility = if (d.size.widthMils == d.size.heightMils) View.GONE else View.VISIBLE
+        orientation.check(if (d.portrait) R.id.portrait else R.id.landscape)
+        // A tall label gets a taller view, so it isn't tiny.
+        val viewHeight = ((if (d.portrait) 380 else 260) * resources.displayMetrics.density).toInt()
+        if (labelView.layoutParams.height != viewHeight) labelView.layoutParams = labelView.layoutParams.apply { height = viewHeight }
         binding = false
 
         // A printer with other labels loaded: offer its size.
@@ -240,7 +268,7 @@ class MainActivity : Activity() {
 
         val n = d.numbering
         findViewById<TextView>(R.id.numbering_summary).text = if (d.usesNumber) {
-            resources.getQuantityString(R.plurals.numbering_summary, n.count, n.count, labelText(d, 0), labelText(d, n.count - 1))
+            resources.getQuantityString(R.plurals.numbering_summary, n.count, n.count, d.numberedText(0), d.numberedText(n.count - 1))
         } else {
             getString(R.string.numbering_unused)
         }
@@ -255,17 +283,6 @@ class MainActivity : Activity() {
                 text = getString(R.string.problems_title, problems.joinToString("; ") { it.message })
             }
         }
-    }
-
-    /** What the first numbered line says on label [index], for the summary. */
-    private fun labelText(d: Design, index: Int): String {
-        val numbered = d.elements.firstNotNullOfOrNull {
-            when (it) {
-                is Element.Text -> it.text.takeIf(Template::usesNumber)
-                is Element.Barcode -> it.data.takeIf(Template::usesNumber)
-            }
-        } ?: Template.NUMBER
-        return Template.fill(numbered.lineSequence().first { Template.usesNumber(it) }, d.numbering, index)
     }
 
     // ---- Label size and resolution ----
@@ -333,14 +350,7 @@ class MainActivity : Activity() {
 
     /** Changes the label size, scaling everything on it to match. */
     private fun resize(size: LabelSize) {
-        if (size == design.size) return
-        val sx = size.widthMils.toDouble() / design.size.widthMils
-        val sy = size.heightMils.toDouble() / design.size.heightMils
-        val elements = design.elements.map { e ->
-            val b = e.box
-            e.moved(Box((b.x * sx).toInt(), (b.y * sy).toInt(), (b.w * sx).toInt().coerceAtLeast(LabelView.MIN_SIZE), (b.h * sy).toInt().coerceAtLeast(LabelView.MIN_SIZE)))
-        }
-        update(design.copy(size = size, elements = elements))
+        if (size != design.size) update(design.resized(size))
     }
 
     private fun customSize() {
@@ -372,7 +382,7 @@ class MainActivity : Activity() {
      * any (made smaller if need be), else centered on top of the rest.
      */
     private fun centered(wFrac: Double, hFrac: Double, square: Boolean = false): Box {
-        val size = design.size
+        val size = design.canvas
         var w = (size.widthMils * wFrac).toInt()
         var h = (size.heightMils * hFrac).toInt()
         if (square) {
@@ -627,30 +637,6 @@ class MainActivity : Activity() {
 
     private fun caption(label: String) = TextView(this).apply { text = label; setPadding(0, pad / 2, 0, 0) }
 
-    private fun pickEmoji(onPick: (String) -> Unit) {
-        val grid = GridView(this).apply {
-            numColumns = 6
-            adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, EMOJI) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                    (super.getView(position, convertView, parent) as TextView).apply {
-                        textSize = 28f
-                        gravity = Gravity.CENTER
-                        minHeight = (52 * resources.displayMetrics.density).toInt()
-                    }
-            }
-        }
-        val note = TextView(this).apply { setText(R.string.emoji_note) }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.pick_emoji)
-            .setView(column(note, grid))
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        grid.setOnItemClickListener { _, _, position, _ ->
-            dialog.dismiss()
-            onPick(EMOJI[position])
-        }
-    }
-
     // ---- Scanning a barcode ----
 
     private fun scan() {
@@ -689,6 +675,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
+        if (requestCode == REQUEST_LIBRARY) return fromLibrary(data ?: return)
         val source = when (requestCode) {
             REQUEST_PHOTO -> File(File(cacheDir, LabelFileProvider.SCAN_FOLDER), "photo.jpg")
                 .takeIf { it.length() > 0 }?.let { ImageDecoder.createSource(it) }
@@ -746,15 +733,83 @@ class MainActivity : Activity() {
         add(newBarcode(code.labelType).copy(data = code.text), edit = true)
     }
 
-    // ---- Templates ----
+    // ---- Library ----
 
-    private fun saveTemplate() {
+    /** Whether the label has changed since it was last saved in the library. */
+    private fun changed(): Boolean {
+        val saved = linked?.design ?: return false
+        // Laid out for another printer is still the same label.
+        return saved.copy(dpi = 0) != design.copy(dpi = 0)
+    }
+
+    private fun openLibrary() {
+        val intent = Intent(this, LibraryActivity::class.java)
+            .putExtra(LibraryActivity.EXTRA_DPI, choice.dpi)
+            .putExtra(LibraryActivity.EXTRA_OPEN_ID, linked?.id)
+        startActivityForResult(intent, REQUEST_LIBRARY)
+    }
+
+    /** Opens, or opens and prints, what was chosen in the library. */
+    private fun fromLibrary(data: Intent) {
+        val id = data.getStringExtra(LibraryActivity.EXTRA_ID)
+        when (data.getStringExtra(LibraryActivity.EXTRA_ACTION)) {
+            LibraryActivity.ACTION_BLANK -> confirmReplace(getString(R.string.template_blank), Design(size = design.size), null)
+            LibraryActivity.ACTION_EXAMPLE -> confirmReplace(getString(R.string.template_example), Design.sample(design.size), null)
+            LibraryActivity.ACTION_EDIT, LibraryActivity.ACTION_PRINT -> {
+                val t = id?.let { templates.get(it) } ?: return
+                val printing = data.getStringExtra(LibraryActivity.EXTRA_ACTION) == LibraryActivity.ACTION_PRINT
+                confirmReplace(t.name, t.design, t) {
+                    if (printing) makePdf { pdf, problems -> confirmProblems(problems) { print(pdf) } }
+                }
+            }
+        }
+    }
+
+    /**
+     * Opening a label replaces the one being worked on, so ask first, unless
+     * it's empty or saved in the library as it is. [from] is the library
+     * label opened, if it is one; [then] runs once it's open.
+     */
+    private fun confirmReplace(name: String, d: Design, from: SavedTemplate?, then: () -> Unit = {}) {
+        val open = {
+            store.undoNumbering = null
+            findViewById<View>(R.id.undo_row).visibility = View.GONE
+            labelView.selectedId = null
+            linked = from
+            store.libraryId = from?.id
+            // Laid out for the printer chosen now, not the one it was saved with.
+            update(d.copy(dpi = choice.dpi))
+            then()
+        }
+        val unsaved = design.elements.isNotEmpty() && (linked == null || changed())
+        if (!unsaved) return open()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.template_open_title, name))
+            .setMessage(R.string.template_open_message)
+            .setPositiveButton(R.string.open) { _, _ -> open() }
+            .setNeutralButton(R.string.save_first) { _, _ -> saveToLibrary { open() } }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Saves the label back to the library, or under a new name if it isn't from there. */
+    private fun saveToLibrary(then: () -> Unit = {}) {
+        val t = linked ?: return saveAs(then)
+        val saved = templates.update(t.id, design) ?: return saveAs(then)
+        linked = saved
+        Toast.makeText(this, getString(R.string.template_saved, saved.name), Toast.LENGTH_SHORT).show()
+        show(design)
+        then()
+    }
+
+    /** Saves the label in the library under a name, and goes on editing that. */
+    private fun saveAs(then: () -> Unit = {}) {
         val name = EditText(this).apply {
             hint = getString(R.string.template_name)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.save_template_title)
+            .setTitle(if (linked == null) R.string.save_template_title else R.string.save_as_new_title)
             .setView(column(name, TextView(this).apply { setText(R.string.save_template_note) }))
             .setPositiveButton(R.string.save, null)
             .setNegativeButton(android.R.string.cancel, null)
@@ -766,100 +821,21 @@ class MainActivity : Activity() {
                 return@setOnClickListener
             }
             fun save() {
-                templates.save(n, design)
-                Toast.makeText(this, getString(R.string.template_saved, n), Toast.LENGTH_SHORT).show()
+                val t = templates.save(n, design)
+                linked = t
+                store.libraryId = t.id
+                Toast.makeText(this, getString(R.string.template_saved, t.name), Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
+                show(design)
+                then()
             }
             val taken = templates.find(n)
-            if (taken == null) return@setOnClickListener save()
+            if (taken == null || taken.id == linked?.id) return@setOnClickListener save()
             AlertDialog.Builder(this)
                 .setMessage(getString(R.string.template_replace, taken.name))
                 .setPositiveButton(R.string.replace) { _, _ -> save() }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
-        }
-    }
-
-    /** The saved templates, after a blank label and the example to start from. */
-    private fun openTemplate() {
-        val saved = templates.list()
-        val starters = listOf(getString(R.string.template_blank), getString(R.string.template_example))
-        val names = starters + saved.map { getString(R.string.template_item, it.name, it.design.size.label) }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.templates_title)
-            .setItems(names.toTypedArray()) { _, i ->
-                val (name, d) = when (i) {
-                    0 -> starters[0] to Design(size = design.size)
-                    1 -> starters[1] to Design.sample(design.size)
-                    else -> saved[i - 2].name to saved[i - 2].design
-                }
-                confirmReplace(name, d)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        if (saved.isNotEmpty()) {
-            dialog.setOnShowListener {
-                dialog.listView.setOnItemLongClickListener { _, _, i, _ ->
-                    if (i < 2) return@setOnItemLongClickListener false
-                    dialog.dismiss()
-                    manageTemplate(saved[i - 2])
-                    true
-                }
-            }
-        }
-        dialog.show()
-        if (saved.isNotEmpty()) Toast.makeText(this, R.string.template_long_press, Toast.LENGTH_SHORT).show()
-    }
-
-    /** Opening a template replaces the label being worked on, so ask first. */
-    private fun confirmReplace(name: String, d: Design) {
-        val open = {
-            store.undoNumbering = null
-            findViewById<View>(R.id.undo_row).visibility = View.GONE
-            labelView.selectedId = null
-            // Laid out for the printer chosen now, not the one it was saved with.
-            update(d.copy(dpi = choice.dpi))
-        }
-        if (design.elements.isEmpty()) return open()
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.template_open_title, name))
-            .setMessage(R.string.template_open_message)
-            .setPositiveButton(R.string.open) { _, _ -> open() }
-            .setNeutralButton(R.string.save_first) { _, _ -> saveTemplate() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun manageTemplate(t: SavedTemplate) {
-        AlertDialog.Builder(this)
-            .setTitle(t.name)
-            .setItems(arrayOf(getString(R.string.rename), getString(R.string.delete))) { _, i ->
-                if (i == 0) renameTemplate(t)
-                else AlertDialog.Builder(this)
-                    .setMessage(getString(R.string.template_delete, t.name))
-                    .setPositiveButton(R.string.delete) { _, _ -> templates.delete(t.id); openTemplate() }
-                    .setNegativeButton(android.R.string.cancel) { _, _ -> openTemplate() }
-                    .show()
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> openTemplate() }
-            .show()
-    }
-
-    private fun renameTemplate(t: SavedTemplate) {
-        val name = EditText(this).apply { setText(t.name); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.rename)
-            .setView(column(name))
-            .setPositiveButton(android.R.string.ok, null)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> openTemplate() }
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val n = name.text.toString().trim()
-            when {
-                n.isEmpty() -> name.error = getString(R.string.template_name_needed)
-                !templates.rename(t.id, n) -> name.error = getString(R.string.template_name_taken)
-                else -> { dialog.dismiss(); openTemplate() }
-            }
         }
     }
 
@@ -892,7 +868,7 @@ class MainActivity : Activity() {
                 getString(R.string.numbering_invalid)
             } else {
                 val d = design.copy(numbering = r)
-                resources.getQuantityString(R.plurals.numbering_summary, r.count, r.count, labelText(d, 0), labelText(d, r.count - 1))
+                resources.getQuantityString(R.plurals.numbering_summary, r.count, r.count, d.numberedText(0), d.numberedText(r.count - 1))
             }
         }
         listOf(start, count, step, digits).forEach { it.addTextChangedListener(watcher { refresh() }) }
@@ -926,6 +902,7 @@ class MainActivity : Activity() {
         val previous = store.undoNumbering ?: return
         store.undoNumbering = null
         findViewById<View>(R.id.undo_row).visibility = View.GONE
+        linked = linked?.let { templates.update(it.id, it.design.copy(numbering = previous)) }
         update(design.copy(numbering = previous))
     }
 
@@ -984,17 +961,13 @@ class MainActivity : Activity() {
     companion object {
         private const val ALIGN_ID = 0x7f0a1000
         private const val ERROR_COLOR = 0xFFC62828.toInt()
-        private const val MENU_OPEN_TEMPLATE = 0x75801
-        private const val MENU_SAVE_TEMPLATE = 0x75802
+        private const val MENU_LIBRARY = 0x75801
+        private const val MENU_SAVE = 0x75802
+        private const val MENU_SAVE_AS = 0x75803
         private const val REQUEST_PHOTO = 1
         private const val REQUEST_PICTURE = 2
+        private const val REQUEST_LIBRARY = 3
         /** The longest side a picture is read at. */
         private const val SCAN_PIXELS = 2400
-
-        val EMOJI = listOf(
-            "📦", "⚠️", "🔧", "🔨", "⚡", "🔥", "❄️", "☂️", "🍷", "⬆️", "➡️", "✅",
-            "❌", "⭐", "❤️", "🏠", "🚚", "✉️", "🎁", "🔋", "💡", "🧪", "🌱", "🐾",
-            "☕", "🍎", "🧊", "🧴", "🧰", "🪛", "📁", "📚", "🎂", "🎉", "♻️", "🚫",
-        )
     }
 }

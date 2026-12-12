@@ -63,7 +63,9 @@ class LabelOutputTest {
         val px = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(px, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         val source = RGBLuminanceSource(bitmap.width, bitmap.height, px)
-        val hints = mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(type.format), DecodeHintType.PURE_BARCODE to false, DecodeHintType.TRY_HARDER to true)
+        // Not PURE_BARCODE, even set to false: ZXing reads any value as "an upright
+        // code alone in the picture", and then can't read a turned one.
+        val hints = mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(type.format), DecodeHintType.TRY_HARDER to true)
         return MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
     }
 
@@ -205,5 +207,44 @@ class LabelOutputTest {
         val full = ink(textLabel(Element.Text(box = box, text = "X")))
         val small = ink(textLabel(Element.Text(box = box, text = "X", maxPoints = 12)))
         assertTrue("full $full, 12 pt $small", small < full / 20)
+    }
+
+    @Test
+    fun aPortraitLabelIsTurnedOntoTheLoadedLabelsAndStillScans() {
+        // Designed 2 in wide and 4 in tall on 4 x 2 in labels: a Code 128 down
+        // the tall label, which prints across the loaded label.
+        val size = LabelSize(4000, 2000)
+        for (dpi in listOf(203, 300)) {
+            val d = Design(
+                size = size, dpi = dpi, turned = true,
+                elements = listOf(Element.Barcode(box = Box(200, 200, 1600, 3600), type = BarcodeType.QR_CODE, data = "PORTRAIT-1", showText = false)),
+            )
+            assertEquals(LabelSize(2000, 4000), d.canvas)
+            assertTrue(LabelOutput.writePdf(d, pdf).isEmpty())
+            ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { r -> r.openPage(0).use { assertEquals(288 to 144, it.width to it.height) } }
+            }
+            val page = pages(dpi, size).single()
+            assertEquals("PORTRAIT-1", scan(page, BarcodeType.QR_CODE))
+            // Still on the printer's dots: pure black and white.
+            val px = IntArray(page.width * page.height)
+            page.getPixels(px, 0, page.width, 0, 0, page.width, page.height)
+            assertEquals("gray pixels at $dpi dpi", 0, px.count { (it and 0xFF) in 40..215 })
+        }
+    }
+
+    @Test
+    fun theTopOfAPortraitLabelIsAtTheRightOfThePage() {
+        // Ink only at the top of the tall design ends up at the page's right edge.
+        val d = Design(
+            size = LabelSize(4000, 2000), turned = true,
+            elements = listOf(Element.Text(box = Box(0, 0, 2000, 1000), text = "X", inverted = true)),
+        )
+        LabelOutput.writePdf(d, pdf)
+        val page = pages(203, d.size).single()
+        val right = page.getPixel(page.width - 5, page.height / 2)
+        val left = page.getPixel(5, page.height / 2)
+        assertTrue("right edge is black", Color.luminance(right) < 0.2f)
+        assertTrue("left edge is white", Color.luminance(left) > 0.8f)
     }
 }

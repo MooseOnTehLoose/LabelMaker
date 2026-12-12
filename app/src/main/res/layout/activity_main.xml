@@ -33,6 +33,30 @@
             android:contentDescription="@string/label_size"
             android:minHeight="48dp" />
 
+        <RadioGroup
+            android:id="@+id/orientation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/orientation"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/landscape"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/landscape" />
+
+            <RadioButton
+                android:id="@+id/portrait"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/portrait" />
+        </RadioGroup>
+
         <LinearLayout
             android:id="@+id/size_note_row"
             android:layout_width="match_parent"

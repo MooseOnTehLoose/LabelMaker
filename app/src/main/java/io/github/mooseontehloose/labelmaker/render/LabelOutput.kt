@@ -15,6 +15,9 @@ object LabelOutput {
      * size. Common label sizes are whole points (4 x 2 in = 288 x 144), so
      * pages keep the dot grid barcodes were laid out on. Returns what
      * couldn't be drawn on each label, if anything.
+     *
+     * A design that's [Design.turned] is drawn turned a quarter clockwise
+     * onto the page, which is the labels as they're loaded in the printer.
      */
     fun writePdf(design: Design, file: File, today: LocalDate = LocalDate.now(), isCancelled: () -> Boolean = { false }): List<LabelProblem> {
         val doc = PdfDocument()
@@ -25,6 +28,14 @@ object LabelOutput {
             for (i in 0 until design.labelCount) {
                 if (isCancelled()) throw InterruptedException()
                 val page = doc.startPage(PdfDocument.PageInfo.Builder(w, h, i + 1).create())
+                if (design.turned) {
+                    // The designed label's left edge runs down the page's right
+                    // edge, at a whole number of dots across, so barcodes laid out
+                    // in dots stay on the printer's dot grid.
+                    val across = design.size.widthDots(design.dpi) * 72f / design.dpi
+                    page.canvas.translate(across, 0f)
+                    page.canvas.rotate(90f)
+                }
                 LabelPainter.draw(page.canvas, design, i, POINTS_PER_MIL, today).mapTo(problems) { LabelProblem(i, it) }
                 doc.finishPage(page)
             }

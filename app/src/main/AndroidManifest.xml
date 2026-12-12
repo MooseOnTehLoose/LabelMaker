@@ -24,6 +24,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".LibraryActivity"
+            android:exported="false"
+            android:label="@string/library_title"
+            android:parentActivityName=".MainActivity" />
+
         <!-- Lends finished label PDFs to ZPL Label Print (or a share target) -->
         <provider
             android:name=".LabelFileProvider"

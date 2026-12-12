@@ -11,6 +11,10 @@ through ZPL Label Print:
 
 - **Label sizes**: 4x2, 4x1, 4x3, 4x6, 2x1, 2.25x1.25, 3x1 and 3x2 in, or
   a custom size. Changing the size scales everything on the label.
+- **Landscape or portrait**: design a label either way round, such as a
+  4x2 in label 2 in wide and 4 in tall. It's turned onto the labels
+  loaded in the printer when it prints, so the label size stays the size
+  of the labels in the printer.
 - **Text**, made as large as fits its box (or no larger than a size you
   choose), in sans serif, serif, monospace or condensed, bold and italic,
   left, centered or right, across or turned to read up or down, and black
@@ -24,7 +28,13 @@ through ZPL Label Print:
   number or a text message, each filled in through its own form (or plain
   text). Choose how much damage the code survives (error correction, from
   7% to 30%); higher needs a bigger code.
-- **Emoji**, printed in shades of black as the printer prints them. Light
+- **Emoji**: every emoji the phone can draw, read from Android itself
+  (its built-in Unicode data says which characters are emoji and what
+  they're called, and the system font which it can draw), so new ones
+  appear as Android updates. Browse them by group, search by name, see
+  the ones you used last, or type any emoji from the keyboard, skin tones
+  and families included. They're printed in shades of black as the
+  printer prints them. Light
   ones come out faint, so any text or emoji can be printed in darker
   shades, or solid black; these are drawn dot by dot at the printer's
   resolution, as they'll print.
@@ -33,9 +43,13 @@ through ZPL Label Print:
   picture of one, and the same code goes on the label: a Wi-Fi QR code
   opens in the Wi-Fi form, say. Kinds the label can't draw, such as EAN-8,
   become a Code 128 (or a QR code) holding the same text.
-- **Templates**: save a label under a name and start new ones from it;
-  rename or delete them with a long press. A blank label and the example
-  asset tag are always there to start from.
+- **Library**: save labels under a name to print again or edit later.
+  The library shows each one as it looks, with its size and numbering.
+  Print one straight from the list, open it to edit (saving goes back to
+  the same label, or Save as new keeps a copy), copy, rename or delete
+  it, or start from a blank label or the example asset tag. Printing a
+  numbered label from the library carries its numbering on there too, so
+  the next print doesn't repeat numbers.
 - **Numbered series**: put `{n}` in any text or barcode (`A-{n}`), then
   choose the first number, how many labels, the step and the digits
   (`0042`), counting up or down. After printing, the next series carries on
