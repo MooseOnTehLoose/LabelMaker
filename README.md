@@ -3,11 +3,11 @@ Label Maker for Android
 
 Designs labels on an Android phone: text, barcodes, emoji, and numbered
 series such as serial numbers that count up with each label. It sends the
-finished labels to [ZPL Label Print](https://github.com/MooseOnTehLoose/ZplLabelPrint),
+finished labels to [Label Printer](https://github.com/MooseOnTehLoose/ZplLabelPrint),
 which prints them on a ZPL label printer.
 
 **Status: early development.** You can design labels and print them
-through ZPL Label Print:
+through Label Printer:
 
 - **Label sizes**: 4x2, 4x1, 4x3, 4x6, 2x1, 2.25x1.25, 3x1 and 3x2 in, or
   a custom size. Changing the size scales everything on the label.
@@ -52,17 +52,17 @@ through ZPL Label Print:
   the next print doesn't repeat numbers.
 - **Numbered series**: put `{n}` in any text or barcode (`A-{n}`), then
   choose the first number, how many labels, the step and the digits
-  (`0042`), counting up or down. Once ZPL Label Print has printed them, the
+  (`0042`), counting up or down. Once Label Printer has printed them, the
   next series carries on from the last number, which you can undo; cancel
   the print and the numbers stay as they were. `{date}` prints today's date.
 - **Arranging**: new things go in free space on the label (made smaller
   if need be), lined up with what's there. Tap to select, drag to move,
   drag the corner to resize, tap again to edit.
-- **Printer**: choose one of the printers saved in ZPL Label Print. Labels
+- **Printer**: choose one of the printers saved in Label Printer. Labels
   are laid out for its resolution (barcodes in whole dots), you're told if
   it has a different label size loaded, and printing goes to it. Without
-  ZPL Label Print, choose 203, 300 or 600 dpi instead.
-- **Print** hands the labels to ZPL Label Print, which previews them
+  Label Printer, choose 203, 300 or 600 dpi instead.
+- **Print** hands the labels to Label Printer, which previews them
   before printing, or **Share as PDF** sends them to any app. If some
   labels of a series can't be drawn in full (a number too long for its
   barcode, say), you're told which before printing.
@@ -73,16 +73,17 @@ through ZPL Label Print:
   only stable ones.
 
 
-How it works with ZPL Label Print
----------------------------------
+How it works with Label Printer
+-------------------------------
 
 Label Maker never talks to the printer. It draws each label into a PDF,
-one page per label at exactly the label's size, and hands it to ZPL Label
-Print, which previews, checks the printer and prints. Label Maker reads
-ZPL Label Print's saved printers (names, resolutions and label sizes) to
-lay labels out for the chosen one. You need ZPL Label Print 0.1.0-beta.4
-or later. The two apps are separate because Label Maker will do much more
-than printing.
+one page per label at exactly the label's size, and hands it to Label
+Printer, which previews, checks the printer and prints. Label Maker reads
+Label Printer's saved printers (names, resolutions and label sizes) to
+lay labels out for the chosen one. You need Label Printer 0.1.0-beta.4
+or later (versions before 0.1.0-beta.6 are called ZPL Label Print). The
+two apps are separate because Label Maker will do much more than
+printing.
 
 
 Building

@@ -7,8 +7,8 @@ import io.github.mooseontehloose.labelmaker.model.LabelSize
 import io.github.mooseontehloose.labelmaker.model.Printer
 
 /**
- * Hands finished labels to ZPL Label Print, which previews and prints them.
- * The other half of this is PrintLabelsIntent in ZPL Label Print.
+ * Hands finished labels to Label Printer, which previews and prints them.
+ * The other half of this is PrintLabelsIntent in Label Printer.
  */
 object PrinterApp {
     const val PACKAGE = "io.github.mooseontehloose.zplprint"
@@ -17,7 +17,7 @@ object PrinterApp {
     private const val EXTRA_HEIGHT_MILS = "io.github.mooseontehloose.zplprint.extra.HEIGHT_MILS"
     private const val EXTRA_PRINTER_ID = "io.github.mooseontehloose.zplprint.extra.PRINTER_ID"
     private const val EXTRA_PRINTED = "io.github.mooseontehloose.zplprint.extra.PRINTED"
-    /** ZPL Label Print's saved printers: see PrintersProvider there. */
+    /** Label Printer's saved printers: see PrintersProvider there. */
     private val PRINTERS: Uri = Uri.parse("content://io.github.mooseontehloose.zplprint.printers/printers")
     const val RELEASES = "https://github.com/MooseOnTehLoose/ZplLabelPrint/releases"
 
@@ -30,14 +30,14 @@ object PrinterApp {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
     /**
-     * How many labels ZPL Label Print printed, from the result it returns,
+     * How many labels Label Printer printed, from the result it returns,
      * or null if it didn't say (versions before 0.1.0-beta.6 don't).
      */
     fun printed(result: Intent?): Int? =
         result?.takeIf { it.hasExtra(EXTRA_PRINTED) }?.getIntExtra(EXTRA_PRINTED, 0)
 
     /**
-     * The printers saved in ZPL Label Print, default first, or null if it
+     * The printers saved in Label Printer, default first, or null if it
      * isn't installed (or is a version from before it shared them).
      */
     fun printers(context: Context): List<Printer>? = runCatching {

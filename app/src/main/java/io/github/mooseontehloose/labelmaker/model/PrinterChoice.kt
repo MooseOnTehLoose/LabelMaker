@@ -1,6 +1,6 @@
 package io.github.mooseontehloose.labelmaker.model
 
-/** A printer saved in ZPL Label Print, as it describes it to other apps. */
+/** A printer saved in Label Printer, as it describes it to other apps. */
 data class Printer(
     val id: String,
     val name: String,
@@ -11,7 +11,7 @@ data class Printer(
 )
 
 /**
- * Which printer labels are laid out for: one saved in ZPL Label Print, or
+ * Which printer labels are laid out for: one saved in Label Printer, or
  * just a resolution, when there's no printer app or no saved printer.
  */
 sealed class PrinterChoice {

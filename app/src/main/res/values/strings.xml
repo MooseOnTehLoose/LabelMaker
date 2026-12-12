@@ -7,8 +7,8 @@
     <string name="printer">Printer</string>
     <string name="printer_item" tools:ignore="PluralsCandidate">%1$s · %2$d dpi · %3$s labels</string>
     <string name="printer_manual" tools:ignore="PluralsCandidate">Another printer, %1$d dpi</string>
-    <string name="printer_app_none">Barcodes are laid out for the printer\'s resolution. Install ZPL Label Print to choose one of its printers here, or pick the resolution.</string>
-    <string name="printer_app_empty">Save a printer in ZPL Label Print to choose it here.</string>
+    <string name="printer_app_none">Barcodes are laid out for the printer\'s resolution. Install Label Printer to choose one of its printers here, or pick the resolution.</string>
+    <string name="printer_app_empty">Save a printer in Label Printer to choose it here.</string>
     <string name="size_mismatch">%1$s has %2$s labels loaded.</string>
     <string name="use_size">Use %1$s</string>
     <string name="custom_size">Custom size…</string>
@@ -157,15 +157,15 @@
 
     <!-- Printing -->
     <plurals name="print_n">
-        <item quantity="one">Print %d label with ZPL Label Print</item>
-        <item quantity="other">Print %d labels with ZPL Label Print</item>
+        <item quantity="one">Print %d label with Label Printer</item>
+        <item quantity="other">Print %d labels with Label Printer</item>
     </plurals>
     <string name="share_pdf">Share as PDF</string>
     <string name="making_pdf">Preparing the labels…</string>
     <string name="pdf_failed">Couldn\'t prepare the labels: %1$s</string>
-    <string name="printer_app_missing_title">ZPL Label Print isn\'t installed</string>
-    <string name="printer_app_missing">Label Maker prints through the ZPL Label Print app. Install it from its releases page, or share the labels as a PDF instead.</string>
-    <string name="get_printer_app">Get ZPL Label Print</string>
+    <string name="printer_app_missing_title">Label Printer isn\'t installed</string>
+    <string name="printer_app_missing">Label Maker prints through the Label Printer app. Install it from its releases page, or share the labels as a PDF instead.</string>
+    <string name="get_printer_app">Get Label Printer</string>
     <string name="series_problems_title">Some labels can\'t be drawn in full</string>
     <string name="series_problem_line" tools:ignore="PluralsCandidate">Label %1$d of %2$d: %3$s</string>
     <plurals name="series_problems_more">
